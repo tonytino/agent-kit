@@ -9,6 +9,9 @@ Rules for agents and people who change this repository.
 block-self-bind-schedule/         Claude Code hook plugin.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, guard.sh, guard.jq, remind.sh
+my-agents-need-me/                Claude Code plugin. Audits session windows for items that need the user.
+  .claude-plugin/plugin.json
+  lib/                            extract.sh, audit.sh, jq filters, rubric.md, schema.json
 pr-visuals/                       Skill, CLI, and GitHub Action.
   .claude-plugin/plugin.json
   skills/pr-visuals/              Agent Skills skill: SKILL.md, references/
@@ -17,7 +20,8 @@ pr-visuals/                       Skill, CLI, and GitHub Action.
   test/                           node:test tests
   action.yml                      Composite GitHub Action
   examples/                       Consumer workflow and config
-test/                             Tests for block-self-bind-schedule
+test/                             Tests for block-self-bind-schedule and my-agents-need-me
+  my-agents-need-me/fixtures/     Synthetic transcripts. Never copy real transcripts here.
 .github/workflows/test.yml        CI
 ```
 
@@ -27,6 +31,7 @@ Run these before you commit:
 
 ```
 test/run.sh
+test/my-agents-need-me.sh
 cd pr-visuals && npm ci && npm test
 ```
 
