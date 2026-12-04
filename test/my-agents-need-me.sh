@@ -198,6 +198,12 @@ else
   bad "corrupt ledger: left unchanged"
 fi
 
+respond 0 "$(so '{"new_items":[],"resolved":[],"dismissed":[]}')"
+env -i PATH="$PATH" HOME="$tmp" MANM_HOME="$tmp/modehome" MANM_CLAUDE_BIN="$stub/claude" MANM_MODE=ask "$lib/audit.sh" "$fx/sess-main.jsonl" >/dev/null 2>&1
+check "MANM_MODE sets the mode of a new ledger" '.mode == "ask"' "$tmp/modehome/sess-main.json"
+env -i PATH="$PATH" HOME="$tmp" MANM_HOME="$tmp/modehome2" MANM_CLAUDE_BIN="$stub/claude" MANM_MODE=bogus "$lib/audit.sh" "$fx/sess-main.jsonl" >/dev/null 2>&1
+check "invalid MANM_MODE: list" '.mode == "list"' "$tmp/modehome2/sess-main.json"
+
 rm -f "$stub/stdin.txt"
 if env -i PATH="$PATH" HOME="$tmp" MANM_HOME="$tmp/guard" MANM_CLAUDE_BIN="$stub/claude" MANM_AUDIT=1 "$lib/audit.sh" "$fx/sess-main.jsonl" \
   && [ ! -e "$tmp/guard" ] && [ ! -e "$stub/stdin.txt" ]; then

@@ -13,6 +13,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `Stop` hook. Audits each window and shows the list when items are new, or once per window while items are open. It fails open. `MY_AGENTS_NEED_ME=off` disables it.
 - Commands `/my-agents-need-me` and the alias `/manm`. The argument `cost` shows the cost of each audit.
 - `dismiss N` in a normal reply closes item N.
+- Ask mode. Commands `/my-agents-need-me-ask` and the alias `/manm-ask` ask about each open item with AskUserQuestion, then act on the answers.
+- `/my-agents-need-me mode ask|list` and `/manm mode ask|list` set what the `Stop` hook shows for the session. `mode` without a value shows the mode. `MANM_MODE` sets the mode of new sessions.
+- The audit reads AskUserQuestion answers. An answer closes the item it names. A "Dismiss" answer always closes the item. A skipped item stays open.
 
 ## [pr-visuals 0.2.0] - 2026-11-20
 

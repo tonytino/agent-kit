@@ -1,4 +1,5 @@
-# Renders the ledger as markdown. Input: the ledger. $view: "list" or "cost".
+# Renders the ledger as markdown. Input: the ledger. $view: "list", "cost", or "ask".
+# $wizard: the wizard instructions, for the ask view.
 
 def labels: {
   question: "Question",
@@ -71,6 +72,18 @@ def list:
     + ["", "Reply normally. To close an item, write \"dismiss N\"."]
   | join("\n");
 
+# Instructions for the orchestrator to ask about each open item with AskUserQuestion.
+# With no open items, the list.
+def ask:
+  [.items[] | select(.status == "open")] as $open
+  | if ($open | length) == 0 then list
+    else
+      (["## My agents need me: ask the user", "", ($wizard | rtrimstr("\n")), "", "### Open items", ""]
+       + [$open[] | item_line]
+       + ["", "### Footer", ""] + footer)
+      | join("\n")
+    end;
+
 def cell: if . == null then "-" else tostring | oneline | gsub("\\|"; "\\|") end;
 
 def cost:
@@ -97,4 +110,4 @@ def cost:
        + ([$a[] | select(.error != null)] | length | tostring) + " failed |"]
   | join("\n");
 
-if $view == "cost" then cost else list end
+if $view == "cost" then cost elif $view == "ask" then ask else list end

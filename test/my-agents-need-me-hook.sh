@@ -291,6 +291,168 @@ has "invalid session id" "invalid session id" "$tmp/cli.out"
 cli --session sess-unknown
 has "unknown session" "cannot find the transcript of session sess-unknown" "$tmp/cli.out"
 
+# ---- Mode toggle ----
+
+ml=$home/sess-mode.json
+cli --session sess-mode mode
+if [ "$rc" -eq 0 ] && grep -q '^my-agents-need-me: mode is list\.' "$tmp/cli.out"; then ok "mode: list by default"; else bad "mode: list by default"; fi
+if [ ! -e "$ml" ]; then ok "mode: get writes no ledger"; else bad "mode: get writes no ledger"; fi
+env -i PATH="$PATH" HOME="$tmp" MANM_HOME="$home" MANM_MODE=ask "$root/lib/cli.sh" --session sess-mode mode > "$tmp/cli.out" 2>&1
+has "mode: MANM_MODE sets the default" "my-agents-need-me: mode is ask." "$tmp/cli.out"
+cli --session sess-mode mode ask
+has "mode ask: confirms" "my-agents-need-me: mode is ask." "$tmp/cli.out"
+check "mode ask: creates the ledger" '.session_id == "sess-mode" and .mode == "ask" and .items == [] and .audits == []' "$ml"
+cli --session sess-mode mode
+has "mode: reads the ledger" "my-agents-need-me: mode is ask." "$tmp/cli.out"
+cli --session sess-mode mode list
+has "mode list: confirms" "my-agents-need-me: mode is list." "$tmp/cli.out"
+check "mode list: stored" '.mode == "list"' "$ml"
+for a in "mode bogus" "mode ask extra" "mode list list" "modes"; do
+  # shellcheck disable=SC2086
+  cli --session sess-mode $a
+  if [ "$rc" -eq 0 ] && grep -q '^my-agents-need-me: unknown argument' "$tmp/cli.out"; then ok "mode whitelist rejects: $a"; else bad "mode whitelist rejects: $a"; fi
+done
+check "mode whitelist: ledger unchanged" '.mode == "list"' "$ml"
+printf 'garbage' > "$home/sess-badmode.json"
+cli --session sess-badmode mode ask
+if grep -q 'not valid' "$tmp/cli.out" && [ "$(cat "$home/sess-badmode.json")" = garbage ]; then
+  ok "mode: invalid ledger left unchanged"
+else
+  bad "mode: invalid ledger left unchanged"
+fi
+rm -f "$home/sess-badmode.json"
+if [ ! -e "$stub/stdin.txt" ]; then ok "mode runs no audit"; else bad "mode runs no audit"; fi
+
+# ---- Stop hook in ask mode ----
+
+rm -f "$ledger"
+jq -n '{session_id: "sess-main", mode: "ask", items: [], audits: []}' > "$ledger"
+respond 0 "$(so "$q1")"
+hook "$(input "$main")"
+check "ask mode: block" '.decision == "block"' "$tmp/hook.out"
+check "ask mode: reason runs the wizard" '.reason | startswith("my-agents-need-me: Follow the instructions below.") and contains("## My agents need me: ask the user") and contains("AskUserQuestion") and contains("Set the header to \"Item N\"")' "$tmp/hook.out"
+check "ask mode: reason has the items" '.reason | contains("### Open items") and contains("- **1.** Question: Choose Postgres or SQLite.") and contains("- **2.** Not verified")' "$tmp/hook.out"
+check "ask mode: reason has the footer" '.reason | contains("### Footer") and contains("Latest audit: ")' "$tmp/hook.out"
+check "ask mode: no verbatim list instruction" '.reason | contains("Output the markdown below verbatim") | not' "$tmp/hook.out"
+check "ask mode: records the printed window" '.printed_window_start == "2026-01-01T11:00:00.000Z" and .mode == "ask"' "$ledger"
+respond 0 "$(so "$none")"
+hook "$(input "$main")"
+quiet "ask mode: once per window"
+hook "$(input "$main" '.stop_hook_active = true')"
+silent "ask mode: stop_hook_active: silent"
+
+# ---- Ask command ----
+
+respond 0 "$(so '{"new_items":[{"kind":"question","summary":"Choose a region.","quote":"Which region should I use?","source":"orchestrator"}],"resolved":[],"dismissed":[]}')"
+rm -f "$home/sess-cmd.json"
+cli --session sess-cmd ask
+has "ask command: wizard heading" "## My agents need me: ask the user" "$tmp/cli.out"
+has "ask command: instructions" "Put at most 4 questions in one call." "$tmp/cli.out"
+has "ask command: dismiss option" "Make one option \"Dismiss\"." "$tmp/cli.out"
+has "ask command: items" "- **1.** Question: Choose a region." "$tmp/cli.out"
+has "ask command: footer" "Latest audit: " "$tmp/cli.out"
+has "ask command: audits the window before its prompt" "CMD_QUESTION" "$stub/stdin.txt"
+respond 0 "$(so "$none")"
+cli --session sess-trivial ask
+has "ask command with nothing open: the list" "Nothing needs you." "$tmp/cli.out"
+lacks "ask command with nothing open: no wizard" "ask the user" "$tmp/cli.out"
+
+# ---- No second list after a command ----
+
+# cmdwin <file> <command text>: a transcript whose last prompt is a command of this plugin.
+cmdwin() {
+  jq -cn --arg c "$2" '
+    {type: "user", origin: {kind: "human"}, timestamp: "2026-08-01T10:00:00.000Z", message: {role: "user", content: "CW_PROMPT"}},
+    {type: "assistant", timestamp: "2026-08-01T10:00:01.000Z", message: {role: "assistant", content: [{type: "tool_use", id: "c1", name: "Bash", input: {command: "make"}}]}},
+    {type: "user", origin: {kind: "human"}, timestamp: "2026-08-01T10:01:00.000Z", message: {role: "user", content: $c}},
+    {type: "assistant", timestamp: "2026-08-01T10:01:01.000Z", message: {role: "assistant", content: [{type: "tool_use", id: "c2", name: "AskUserQuestion", input: {questions: [{question: "Pick one?", header: "Pick", multiSelect: false, options: []}]}}]}}' > "$1"
+}
+respond 0 "$(so "$q1")"
+for c in "my-agents-need-me:manm-ask|/my-agents-need-me:manm-ask" "my-agents-need-me:my-agents-need-me-ask|/my-agents-need-me:my-agents-need-me-ask" \
+  "manm-ask|/manm-ask" "my-agents-need-me:manm|/my-agents-need-me:manm"; do
+  m=${c%%|*}; n=${c#*|}
+  cmdwin "$tmp/sess-cw.jsonl" "<command-message>$m</command-message>
+<command-name>$n</command-name>
+<command-args>mode ask</command-args>"
+  jq -n '{session_id: "sess-cw", mode: "ask", items: [{id: 1, kind: "question", summary: "S", quote: "Q", source: "orchestrator", status: "open", first_seen: "x", closed_at: null}], audits: []}' > "$home/sess-cw.json"
+  hook "$(input "$tmp/sess-cw.jsonl")"
+  silent "window of $n: silent"
+done
+"$root/lib/extract.sh" "$tmp/sess-cw.jsonl" > "$tmp/cw.json"
+check "extract: other AskUserQuestion calls stay TOOL_USE lines" '.orchestrator.text | contains("TOOL_USE AskUserQuestion: ") and (contains("WIZARD") | not)' "$tmp/cw.json"
+if jq -e --arg re "$(cat "$root/lib/command-prompt.re")" '"<command-message>my-agents-need-me:manm-asking</command-message>" | test($re) | not' -n >/dev/null; then
+  ok "command regex: no partial name match"
+else
+  bad "command regex: no partial name match"
+fi
+
+# ---- Wizard answers close items ----
+
+wiz=$fx/sess-wizard.jsonl
+wl=$home/sess-wizard.json
+# wizard_ledger: items 1 to 4 open. The audit raised them before the wizard. Item 4 was raised after its answer.
+wizard_ledger() {
+  jq -n '{session_id: "sess-wizard", mode: "ask", printed_window_start: null, audits: [], items: [
+    {id: 1, kind: "question", summary: "Choose Postgres or SQLite.", quote: "", source: "orchestrator", status: "open", first_seen: "2026-07-01T10:05:00Z", closed_at: null, window: "2026-07-01T10:00:00.000Z"},
+    {id: 2, kind: "unverified", summary: "Tests did not run.", quote: "", source: "orchestrator", status: "open", first_seen: "2026-07-01T10:05:00Z", closed_at: null, window: "2026-07-01T10:00:00.000Z"},
+    {id: 3, kind: "outward_action", summary: "A PR was opened.", quote: "", source: "orchestrator", status: "open", first_seen: "2026-07-01T10:05:00Z", closed_at: null, window: "2026-07-01T10:00:00.000Z"},
+    {id: 4, kind: "question", summary: "Pick a region.", quote: "", source: "orchestrator", status: "open", first_seen: "2026-07-01T10:30:00Z", closed_at: null, window: "2026-07-01T10:00:00.000Z"}]}' > "$wl"
+}
+
+"$root/lib/extract.sh" "$wiz" > "$tmp/wiz.json"
+check "extract: answers from toolUseResult" '[.answers[] | select(.ids == [1])][0] | .answer == "Postgres" and .header == "Item 1" and .ts == "2026-07-01T10:12:00.000Z"' "$tmp/wiz.json"
+check "extract: answers from the result text" '[.answers[] | select(.ids == [4])][0].answer == "us-east"' "$tmp/wiz.json"
+check "extract: skipped question has no answer" '[.answers[] | select(.ids == [3])] == []' "$tmp/wiz.json"
+check "extract: answers come from outside the window" '.trivial == true and .prompt == "WIZ_NEXT thanks"' "$tmp/wiz.json"
+"$root/lib/extract.sh" --skip-prompt 'WIZ_NEXT|^<command-' "$wiz" > "$tmp/wiz2.json"
+check "extract: ANSWER lines in the window" '.orchestrator.text | contains("ANSWER: Item 1: Choose Postgres or SQLite. => Postgres") and contains("ANSWER: Item 4: Pick a region. => us-east")' "$tmp/wiz2.json"
+check "extract: wizard call is one WIZARD line" '.orchestrator.text | contains("WIZARD: asked the user about open items 1, 2, 3") and (contains("TOOL_USE AskUserQuestion") | not)' "$tmp/wiz2.json"
+check "extract: drops the success result text" '.orchestrator.text | contains("WIZ_SUCCESS_NOISE") or contains("You can now continue") | not' "$tmp/wiz2.json"
+
+# The next prompt has a trivial window. The wizard answers make the hook audit it.
+wizard_ledger
+respond 0 "$(so '{"new_items":[],"resolved":[1,3,4],"dismissed":[]}')"
+hook "$(input "$wiz")"
+if [ -e "$stub/stdin.txt" ]; then ok "trivial window with wizard answers audits"; else bad "trivial window with wizard answers audits"; fi
+has "message lists the wizard answers" '{"item":1,"question":"Item 1: Choose Postgres or SQLite.","answer":"Postgres"}' "$stub/stdin.txt"
+lacks "message omits answers given before the item" '"item":4' "$stub/stdin.txt"
+check "wizard answer resolves the item" '.items[0] | .status == "resolved" and (.closed_at | type) == "string"' "$wl"
+check "wizard dismiss closes the item" '.items[1].status == "dismissed"' "$wl"
+check "earlier window: the model can close an item with no answer" '.items[2].status == "resolved"' "$wl"
+check "earlier window: the model can close item 4" '.items[3].status == "resolved"' "$wl"
+
+# The same window that raised the items: only wizard answers can close them.
+wizard_ledger
+respond 0 "$(so '{"new_items":[],"resolved":[1,3,4],"dismissed":[]}')"
+env -i PATH="$PATH" HOME="$tmp" MANM_HOME="$home" MANM_CLAUDE_BIN="$stub/claude" \
+  "$root/lib/audit.sh" --skip-prompt 'WIZ_NEXT|^<command-' "$wiz" > /dev/null 2>&1 || bad "same-window wizard audit exits 0"
+check "same window: answered item resolves" '.items[0].status == "resolved"' "$wl"
+check "same window: dismiss closes without the model" '.items[1].status == "dismissed"' "$wl"
+check "same window: skipped item stays open" '.items[2].status == "open"' "$wl"
+check "same window: answer before the item does not close it" '.items[3].status == "open"' "$wl"
+
+# A failed audit closes nothing, also with a dismiss answer.
+wizard_ledger
+respond 1 'boom'
+hook "$(input "$wiz")"
+check "failed audit: wizard answers close nothing" 'all(.items[]; .status == "open")' "$wl"
+
+# No answers after the items: a trivial window stays silent.
+wizard_ledger
+jq '.items |= map(.first_seen = "2026-07-01T11:00:00Z")' "$wl" > "$tmp/l.json" && mv "$tmp/l.json" "$wl"
+hook "$(input "$wiz")"
+silent "trivial window with old answers only: silent"
+
+# Hook path: the hook blocked in the same window, and the wizard ran in the stop_hook_active turn.
+# The next prompt has a trivial window. The audit closes the answered items. Skipped items print once.
+wizard_ledger
+jq '.printed_window_start = "2026-07-01T10:00:00.000Z"' "$wl" > "$tmp/l.json" && mv "$tmp/l.json" "$wl"
+respond 0 "$(so '{"new_items":[],"resolved":[1],"dismissed":[]}')"
+hook "$(input "$wiz")"
+check "hook path: answered items closed" '.items[0].status == "resolved" and .items[1].status == "dismissed"' "$wl"
+check "hook path: skipped items stay open" '.items[2].status == "open" and .items[3].status == "open"' "$wl"
+check "hook path: wizard asks again about skipped items only" '.decision == "block" and (.reason | contains("**3.**") and contains("**4.**") and (contains("**1.**") or contains("**2.**") | not))' "$tmp/hook.out"
+
 # ---- Plugin files ----
 
 for s in my-agents-need-me manm; do
@@ -300,6 +462,16 @@ for s in my-agents-need-me manm; do
     ok "skill $s runs the command"
   else
     bad "skill $s runs the command"
+  fi
+done
+for s in my-agents-need-me-ask manm-ask; do
+  f=$root/skills/$s/SKILL.md
+  # shellcheck disable=SC2016
+  if grep -qx "name: $s" "$f" && grep -qx 'disable-model-invocation: true' "$f" \
+    && grep -qF '${CLAUDE_PLUGIN_ROOT}/lib/cli.sh --session ${CLAUDE_SESSION_ID} ask`' "$f"; then
+    ok "skill $s runs the ask command"
+  else
+    bad "skill $s runs the ask command"
   fi
 done
 check "hooks.json: Stop hook with timeout and status message" '.hooks.Stop[0].hooks[0] | .timeout == 120 and (.statusMessage | length) > 0 and (.command | endswith("/hooks/stop.sh"))' "$root/hooks/hooks.json"

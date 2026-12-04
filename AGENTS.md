@@ -12,8 +12,8 @@ block-self-bind-schedule/         Claude Code hook plugin.
 my-agents-need-me/                Claude Code plugin. Audits session windows for items that need the user.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, stop.sh, record.sh
-  lib/                            extract.sh, audit.sh, render.sh, cli.sh, jq filters, rubric.md, schema.json
-  skills/                         my-agents-need-me and its alias manm
+  lib/                            extract.sh, audit.sh, render.sh, cli.sh, jq filters, rubric.md, wizard.md, schema.json
+  skills/                         my-agents-need-me, my-agents-need-me-ask, and their aliases manm and manm-ask
 pr-visuals/                       Skill, CLI, and GitHub Action.
   .claude-plugin/plugin.json
   skills/pr-visuals/              Agent Skills skill: SKILL.md, references/

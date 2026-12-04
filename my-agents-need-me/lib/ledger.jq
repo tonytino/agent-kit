@@ -1,6 +1,9 @@
 # Updates the ledger. Input: the ledger.
 # $out: the parsed audit result (slurped, [] or [null] on failure). $cli: the CLI JSON (slurped, may be [null]).
 # $window: the extractor window (slurped, may be [null]). $error: "" on success. $now, $model: strings.
+# Run with jq -L <lib>.
+
+include "answers";
 
 def norm: ascii_downcase | gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
 def num: if type == "number" then . else null end;
@@ -21,10 +24,15 @@ def agent_type($w; $source):
 # A prompt can close only items that an earlier window raised.
 def closable($w): (.window | type) != "string" or (($w.window_start? | type) == "string" and $w.window_start > .window);
 
+# A wizard answer can close an item that the audit raised before the answer, also in the same window.
+# The dismiss option closes the item without the model.
 def apply($o; $w):
   .items |= map(
     .id as $i
-    | if .status != "open" or (closable($w) | not) then .
+    | answers_for($w.answers?) as $a
+    | if .status != "open" then .
+      elif any($a[]; is_dismiss) then .status = "dismissed" | .closed_at = $now
+      elif (closable($w) or ($a | length) > 0) | not then .
       elif any($o.dismissed[]; . == $i) then .status = "dismissed" | .closed_at = $now
       elif any($o.resolved[]; . == $i) then .status = "resolved" | .closed_at = $now
       else . end)
