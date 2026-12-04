@@ -1,0 +1,3 @@
+{"type":"user","sessionId":"sess-trivial","isSidechain":false,"origin":{"kind":"human"},"timestamp":"2026-03-01T10:00:00.000Z","message":{"role":"user","content":"TRIVIAL_PROMPT what is 2 + 2?"}}
+{"type":"assistant","sessionId":"sess-trivial","isSidechain":false,"timestamp":"2026-03-01T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"easy"},{"type":"text","text":"TRIVIAL_REPLY 4"}]}}
+{"type":"user","sessionId":"sess-trivial","isSidechain":false,"origin":{"kind":"task-notification"},"timestamp":"2026-03-01T10:00:03.000Z","message":{"role":"user","content":"<task-notification>done</task-notification>"}}

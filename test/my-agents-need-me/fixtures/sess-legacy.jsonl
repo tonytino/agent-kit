@@ -1,0 +1,10 @@
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T10:00:00.000Z","message":{"role":"user","content":"LEGACY_OLD_PROMPT"}}
+{"type":"assistant","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T10:00:05.000Z","message":{"role":"assistant","content":[{"type":"text","text":"LEGACY_OLD_REPLY"}]}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T11:00:00.000Z","message":{"role":"user","content":[{"type":"text","text":"LEGACY_LATEST_PROMPT fix the bug"}]}}
+{"type":"assistant","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T11:00:05.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"l1","name":"Bash","input":{"command":"LEGACY_TOOL npm test"}}]}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T11:00:06.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"l1","content":"LEGACY_ERROR exit 1","is_error":true}]}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"isMeta":true,"timestamp":"2026-02-01T11:00:07.000Z","message":{"role":"user","content":"LEGACY_META_NOISE"}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T11:00:08.000Z","message":{"role":"user","content":"<local-command-stdout>LEGACY_STDOUT_NOISE</local-command-stdout>"}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":false,"isCompactSummary":true,"isVisibleInTranscriptOnly":true,"timestamp":"2026-02-01T11:00:09.000Z","message":{"role":"user","content":"LEGACY_SUMMARY_NOISE"}}
+{"type":"user","sessionId":"sess-legacy","isSidechain":true,"timestamp":"2026-02-01T11:00:10.000Z","message":{"role":"user","content":"LEGACY_SIDECHAIN_NOISE"}}
+{"type":"assistant","sessionId":"sess-legacy","isSidechain":false,"timestamp":"2026-02-01T11:00:20.000Z","message":{"role":"assistant","content":[{"type":"text","text":"LEGACY_KEEP_TEXT fixed"}]}}

@@ -1,0 +1,11 @@
+{
+  "name": "my-agents-need-me",
+  "description": "Audits each session window with a cheap model and keeps a list of the items that need you: questions, decisions, failures, and outward actions.",
+  "version": "0.1.0",
+  "author": {
+    "name": "tonytino"
+  },
+  "repository": "https://github.com/tonytino/agent-kit",
+  "license": "MIT",
+  "keywords": ["audit", "subagents", "orchestrator", "todo"]
+}

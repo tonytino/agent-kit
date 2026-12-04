@@ -1,0 +1,36 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["new_items", "resolved", "dismissed"],
+  "properties": {
+    "new_items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "summary", "quote", "source"],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "question",
+              "decision",
+              "action_needed",
+              "deviation",
+              "unverified",
+              "failure_worked_around",
+              "outward_action",
+              "dropped_promise",
+              "conflict_resolved"
+            ]
+          },
+          "summary": { "type": "string" },
+          "quote": { "type": "string" },
+          "source": { "type": "string", "pattern": "^(orchestrator|subagent:.+)$" }
+        }
+      }
+    },
+    "resolved": { "type": "array", "items": { "type": "integer" } },
+    "dismissed": { "type": "array", "items": { "type": "integer" } }
+  }
+}
