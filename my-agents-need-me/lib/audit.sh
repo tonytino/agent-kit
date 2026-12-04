@@ -21,6 +21,9 @@ home=${MANM_HOME:-$HOME/.claude/my-agents-need-me}
 ledger=$home/$sid.json
 model=${MANM_MODEL:-haiku}
 bin=${MANM_CLAUDE_BIN:-claude}
+# Thinking budget for the audit model. With thinking on, one audit takes up to two minutes.
+thinking=${MANM_THINKING_TOKENS:-0}
+printf '%s' "$thinking" | grep -Eq '^[0-9]+$' || die "MANM_THINKING_TOKENS is not a number: $thinking"
 
 mkdir -p "$home" || die "cannot create $home"
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/manm-audit.XXXXXX") || die "cannot create a temp directory"
@@ -77,7 +80,7 @@ rubric=$(cat "$lib/rubric.md") || fail "cannot read the rubric"
 schema=$(jq -c . "$lib/schema.json") || fail "cannot read the schema"
 
 # Without --strict-mcp-config and --setting-sources "", user MCP tools overflow the prompt.
-env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" MANM_AUDIT=1 \
+env -i HOME="$HOME" PATH="$PATH" USER="${USER:-}" MANM_AUDIT=1 MAX_THINKING_TOKENS="$thinking" \
   "$bin" -p --model "$model" --output-format json --no-session-persistence \
   --tools "" --strict-mcp-config --setting-sources "" \
   --system-prompt "$rubric" --json-schema "$schema" \

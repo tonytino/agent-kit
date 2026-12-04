@@ -120,6 +120,7 @@ check "item fields" '.items[0] | .kind == "question" and .source == "orchestrato
 check "audit log records usage" '.audits[0] | .model == "claude-haiku-test" and .input_tokens == 100 and .output_tokens == 20 and .cache_creation_input_tokens == 5 and .cache_read_input_tokens == 7 and .cost_usd == 0.001 and .duration_ms == 1200 and .new_items == 2 and .error == null and .window_start == "2026-01-01T11:00:00.000Z" and .truncated == false' "$ledger"
 check "summary line on stdout" '.new_items == 2 and .open == 2' "$tmp/audit.out"
 if grep -q '^MANM_AUDIT=1$' "$stub/env.txt"; then ok "child runs with MANM_AUDIT=1"; else bad "child runs with MANM_AUDIT=1"; fi
+if grep -q '^MAX_THINKING_TOKENS=0$' "$stub/env.txt"; then ok "thinking is off by default"; else bad "thinking is off by default"; fi
 if grep -q '^--strict-mcp-config$' "$stub/args.txt" && grep -qx 'haiku' "$stub/args.txt" && grep -qx -- '--json-schema' "$stub/args.txt"; then
   ok "child gets the verified flags"
 else
@@ -132,9 +133,10 @@ else
 fi
 
 respond 0 "$(so '{"new_items":[{"kind":"question","summary":"  choose postgres or  SQLite. ","quote":"x","source":"orchestrator"},{"kind":"outward_action","summary":"A PR was opened.","quote":"gh pr create","source":"orchestrator"}],"resolved":[],"dismissed":[]}')"
-audit MANM_MODEL=sonnet || bad "second audit exits 0"
+audit MANM_MODEL=sonnet MANM_THINKING_TOKENS=2000 || bad "second audit exits 0"
 check "no duplicate of an open item" '[.items[].id] == [1,2,3] and .items[2].kind == "outward_action"' "$ledger"
 check "audit counts only added items" '.audits[1].new_items == 1' "$ledger"
+if grep -q "^MAX_THINKING_TOKENS=2000$" "$stub/env.txt"; then ok "MANM_THINKING_TOKENS sets the thinking budget"; else bad "MANM_THINKING_TOKENS sets the thinking budget"; fi
 if grep -qx 'sonnet' "$stub/args.txt"; then ok "MANM_MODEL selects the model"; else bad "MANM_MODEL selects the model"; fi
 if grep -q '"id":1' "$stub/stdin.txt" && grep -q '"id":2' "$stub/stdin.txt"; then ok "message lists open items"; else bad "message lists open items"; fi
 
