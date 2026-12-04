@@ -1,0 +1,2 @@
+{"type":"user","sessionId":"sess-main","agentId":"abefore","isSidechain":true,"timestamp":"2026-01-01T10:00:01.000Z","message":{"role":"user","content":"BEFORE_TASK old work"}}
+{"type":"assistant","sessionId":"sess-main","agentId":"abefore","isSidechain":true,"timestamp":"2026-01-01T10:00:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"BEFORE_NOISE finished"}]}}
