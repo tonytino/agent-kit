@@ -97,13 +97,24 @@ Requires `jq` and the `claude` CLI on the machine that runs the session. The aud
 
 Each item has a stable number. Reply normally to answer. Write `dismiss N` to close item N. The next audit closes items that your reply answers or dismisses.
 
+**Ask mode.** The list is the default. In ask mode the orchestrator asks you about each open item with the AskUserQuestion tool. Each question shows the item number and summary. The orchestrator writes the options from its knowledge of the work. Every question has a "Dismiss" option, and the tool adds a free-text option. The orchestrator asks at most 4 questions per round and uses more rounds for more items. After the last round it acts on your answers as if you typed them, then shows the cost footer.
+
+Run `/manm-ask` to start the wizard once. Run `/manm mode ask` to make the `Stop` hook use the wizard for the rest of the session. Run `/manm mode list` to go back.
+
+The next audit closes the items that you answered or dismissed in the wizard. A "Dismiss" answer always closes the item. For other answers the audit model decides: a choice, an accept, or "fix it now" closes the item, and "tell me more" keeps it open. An item that you skip stays open, and the wizard asks about it again in the next window. When the next prompt gets no audit of its own, wizard answers still start one.
+
 The list shows new items first, then items that are still open. Each line has the kind, a one-line summary, a short quote, and the source: the orchestrator or a subagent. A footer shows the tokens, cost, and time of the latest audit, and the session total.
 
 | Command | Description |
 | --- | --- |
 | `/my-agents-need-me` | Audit the work since the last prompt, then show the list. |
 | `/my-agents-need-me cost` | Show one row per audit: time, model, tokens, cost, seconds, new items, error. Then the total. |
-| `/manm`, `/manm cost` | Alias. Claude Code also shows these as `/my-agents-need-me:manm`. |
+| `/my-agents-need-me mode` | Show the mode of the `Stop` hook: `list` or `ask`. |
+| `/my-agents-need-me mode ask` | Make the `Stop` hook ask about open items with AskUserQuestion, for this session. |
+| `/my-agents-need-me mode list` | Make the `Stop` hook print the list, for this session. This is the default. |
+| `/my-agents-need-me-ask` | Audit the work since the last prompt, then ask about each open item with AskUserQuestion. |
+| `/manm`, `/manm cost`, `/manm mode [ask\|list]` | Alias. Claude Code also shows these as `/my-agents-need-me:manm`. |
+| `/manm-ask` | Alias of `/my-agents-need-me-ask`. Claude Code also shows it as `/my-agents-need-me:manm-ask`. |
 
 **Settings.** Set these in the environment that launches Claude Code.
 
@@ -113,6 +124,7 @@ The list shows new items first, then items that are still open. Each line has th
 | `MANM_MODEL` | `haiku` | Model for the audit. |
 | `MANM_THINKING_TOKENS` | `0` | Thinking budget for the audit model. With thinking on, one audit can take up to two minutes. |
 | `MANM_HOME` | `~/.claude/my-agents-need-me` | Directory for the ledgers. |
+| `MANM_MODE` | `list` | Mode of new sessions: `list` or `ask`. `/manm mode` changes it for one session. Other values give `list`. |
 
 **Cost and wait time.** Each audit costs about $0.03 and 5 s for a 32 KB window. Small windows cost less. The stop waits for the audit. When the list prints, the orchestrator uses one more short turn. Windows without tool calls or subagents get no audit. The hook stops an audit after 100 s.
 
@@ -124,6 +136,8 @@ The list shows new items first, then items that are still open. Each line has th
 - A window that ends with a reply and no tool call gets no audit. Exception: a prompt that contains "dismiss" or "ignore".
 - The transcript and subagent files are internal to Claude Code. A change to their format can break the extractor.
 - Long windows are cut in the middle. The footer says so.
+- The wizard needs AskUserQuestion. Headless `claude -p` does not have it, so in ask mode the orchestrator prints the items and the footer as a list.
+- The audit links a wizard answer to an item by the "Item N" header or question prefix. Answers to other questions close no item.
 
 ## Develop
 
