@@ -1,6 +1,7 @@
 #!/bin/sh
 # Audits the latest window of a Claude Code session with a cheap model and updates the ledger.
-# Usage: audit.sh <transcript.jsonl>
+# Usage: audit.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>
+# The options go to extract.sh.
 # Ledger: ${MANM_HOME:-$HOME/.claude/my-agents-need-me}/<session_id>.json
 # On failure the ledger items stay unchanged. The audit log records the error. Exit status is 1.
 set -u
@@ -10,8 +11,20 @@ set -u
 
 die() { echo "my-agents-need-me: $1" >&2; exit 1; }
 
+usage="usage: audit.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>"
 command -v jq >/dev/null 2>&1 || die "jq is not installed"
-[ $# -eq 1 ] || die "usage: audit.sh <transcript.jsonl>"
+last=/dev/null
+skip=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --last-message) [ $# -ge 2 ] || die "$usage"; last=$2; shift 2 ;;
+    --skip-prompt) [ $# -ge 2 ] || die "$usage"; skip=$2; shift 2 ;;
+    --) shift; break ;;
+    -*) die "$usage" ;;
+    *) break ;;
+  esac
+done
+[ $# -eq 1 ] || die "$usage"
 transcript=$1
 lib=$(cd "$(dirname "$0")" && pwd) || die "cannot find the lib directory"
 
@@ -69,7 +82,7 @@ fail() {
 
 firstline() { [ -f "$1" ] && head -n 1 "$1" | cut -c1-200; }
 
-"$lib/extract.sh" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
+"$lib/extract.sh" --last-message "$last" --skip-prompt "$skip" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
   || fail "extract failed: $(firstline "$tmp/extract.err")"
 
 jq -r -f "$lib/message.jq" --slurpfile ledger "$tmp/ledger.json" "$tmp/window.json" > "$tmp/message.txt" \

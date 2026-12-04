@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ## [Unreleased]
 
+## [my-agents-need-me 0.1.0] - 2026-12-03
+
+### Added
+- `my-agents-need-me` plugin. Keeps a per-session list of items that need the user: questions, decisions, deviations, unverified work, failures worked around, outward actions, dropped promises, and resolved conflicts.
+- Extractor for the window since the last human prompt, with subagents.
+- Auditor. A separate `claude -p` call with Haiku and thinking off. Settings `MANM_MODEL`, `MANM_THINKING_TOKENS`, `MANM_HOME`.
+- `Stop` hook. Audits each window and shows the list when items are new, or once per window while items are open. It fails open. `MY_AGENTS_NEED_ME=off` disables it.
+- Commands `/my-agents-need-me` and the alias `/manm`. The argument `cost` shows the cost of each audit.
+- `dismiss N` in a normal reply closes item N.
+
 ## [pr-visuals 0.2.0] - 2026-11-20
 
 ### Added
@@ -51,6 +61,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `block-self-bind-schedule` plugin. Denies `send_later` and self-bind `create_trigger`.
 
 [Unreleased]: https://github.com/tonytino/agent-kit/commits/main
+[my-agents-need-me 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/my-agents-need-me-v0.1.0
 [pr-visuals 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.2.0
 [pr-visuals 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.1.0
 [block-self-bind-schedule 0.2.0]: https://github.com/tonytino/agent-kit/compare/v0.1.0...v0.2.0

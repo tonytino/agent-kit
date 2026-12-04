@@ -1,6 +1,7 @@
 # Audit window filter. Input: raw transcript lines (run with jq -nR).
 # $mode "main": the main session transcript. Output: the window from the last human prompt.
 # $mode "sub": one subagent transcript. Output: its entries at or after $start, or nothing.
+# $last: the final assistant message, or "". $skip: a regex. Prompts that match it do not start a window.
 
 def cap($n): if length > $n then .[0:$n] + " ...[cut]" else . end;
 
@@ -27,6 +28,8 @@ def client_text:
   content_kind == "string"
   and (.message.content | test("^<(local-command-|task-notification|bash-stdout|bash-stderr)"));
 
+def skipped: $skip != "" and (content_text | test($skip));
+
 def is_notification:
   .origin.kind == "task-notification"
   or (content_kind == "string" and (.message.content | startswith("<task-notification>")));
@@ -34,18 +37,22 @@ def is_notification:
 # Transcripts with an origin field mark human prompts directly.
 def human_strict:
   .type == "user" and .origin.kind == "human" and .isMeta != true
-  and (content_kind == "string" or content_kind == "array") and (has_tool_result | not);
+  and (content_kind == "string" or content_kind == "array") and (has_tool_result | not)
+  and (skipped | not);
 
 # Transcripts without an origin field.
 def human_fallback:
   .type == "user" and .isMeta != true and .isSidechain != true
   and .isCompactSummary != true and .isVisibleInTranscriptOnly != true
   and (content_kind == "string" or has_text) and (has_tool_result | not)
-  and (client_text | not);
+  and (client_text | not) and (skipped | not);
+
+# The list and the cost view that my-agents-need-me makes the orchestrator print. They are not evidence.
+def own_output: test("\\A\\s*## (My agents need me|Audit cost)\n");
 
 def render_assistant:
   parts[]
-  | if .type == "text" then "ASSISTANT: " + .text
+  | if .type == "text" then (if .text | own_output then empty else "ASSISTANT: " + .text end)
     elif .type == "tool_use" then "TOOL_USE " + (.name // "unknown") + ": " + ((.input // {}) | tojson | cap($tcap))
     else empty end;
 
@@ -85,13 +92,18 @@ def main:
   | (if $hi == null then null else $all[$hi] end) as $human
   | (if $hi == null then $all else $all[$hi + 1:] end) as $win
   | (if $human == null then null else $human | content_text end) as $prompt
-  | ([$win[] | render_main] | join("\n") | budget($budget)) as $orch
+  | ($last | sub("\\A\\s+"; "") | sub("\\s+\\z"; "")) as $lm
+  | ([$win[] | render_main] | join("\n")) as $text
+  | ($lm != "" and ($text | contains($lm) | not)) as $add_last
+  | (if $add_last then ([$text, "ASSISTANT: " + $lm] | map(select(. != "")) | join("\n")) else $text end
+     | budget($budget)) as $orch
   | {
       session_id: $sid,
       window_start: (if $human == null then ([$all[] | .timestamp // empty] | first) else $human.timestamp end),
       prompt: (if $prompt == null then null else $prompt | cap($pcap) end),
       truncated: ($orch.truncated or ($prompt != null and ($prompt | length) > $pcap)),
       tool_uses: ($win | tool_use_count),
+      last_message_added: $add_last,
       orchestrator: $orch
     };
 

@@ -6,6 +6,7 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 | --- | --- | --- |
 | [pr-visuals](#pr-visuals) | Skill, CLI, GitHub Action | Put before/after screenshots and videos of a web app into PR descriptions. Gate PRs with labels. |
 | [block-self-bind-schedule](#block-self-bind-schedule) | Claude Code hook plugin | Deny tool calls that schedule wakeups of the current session. |
+| [my-agents-need-me](#my-agents-need-me) | Claude Code plugin | Keep a list of what a session needs from you: questions, decisions, failures, outward actions. |
 
 ## Install
 
@@ -15,13 +16,14 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 /plugin marketplace add tonytino/agent-kit
 /plugin install pr-visuals@agent-kit
 /plugin install block-self-bind-schedule@agent-kit
+/plugin install my-agents-need-me@agent-kit
 ```
 
 ### Other agents
 
 [`pr-visuals/skills/pr-visuals`](pr-visuals/skills/pr-visuals) is an [Agent Skills](https://agentskills.io/specification) skill. Agents that read `SKILL.md` skills can use it. Copy or link the directory into the agent's skills directory.
 
-The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule` is a Claude Code hook. It works only in Claude Code.
+The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule` and `my-agents-need-me` use Claude Code hooks. They work only in Claude Code.
 
 ## pr-visuals
 
@@ -85,14 +87,54 @@ Set `BLOCK_SELF_BIND_SCHEDULE` in the environment that launches Claude Code, the
 | `ask` | Prompt you to approve each call. Sessions that cannot prompt deny. |
 | `off` | Allow everything. |
 
+## my-agents-need-me
+
+Requires `jq` and the `claude` CLI on the machine that runs the session. The audit is a separate `claude -p` call, so sign the CLI in with `claude auth login`.
+
+**Problem.** You give an orchestrator agent a task and step away. It spawns subagents. When you come back, the items that need you are spread over a long transcript: questions, choices it made for you, failures it worked around, comments it posted.
+
+**What it does.** A `Stop` hook audits the window since your last prompt, with the orchestrator and its subagents. A cheap model (Haiku, thinking off) does the audit in a separate call. The hook keeps a ledger of items per session. When an audit adds items, the orchestrator prints the list as its final message. The list also prints once in each new window while items are open. When nothing is open, the hook prints nothing.
+
+Each item has a stable number. Reply normally to answer. Write `dismiss N` to close item N. The next audit closes items that your reply answers or dismisses.
+
+The list shows new items first, then items that are still open. Each line has the kind, a one-line summary, a short quote, and the source: the orchestrator or a subagent. A footer shows the tokens, cost, and time of the latest audit, and the session total.
+
+| Command | Description |
+| --- | --- |
+| `/my-agents-need-me` | Audit the work since the last prompt, then show the list. |
+| `/my-agents-need-me cost` | Show one row per audit: time, model, tokens, cost, seconds, new items, error. Then the total. |
+| `/manm`, `/manm cost` | Alias. Claude Code also shows these as `/my-agents-need-me:manm`. |
+
+**Settings.** Set these in the environment that launches Claude Code.
+
+| Variable | Default | Effect |
+| --- | --- | --- |
+| `MY_AGENTS_NEED_ME` | unset | `off` disables the hook. The commands still work. |
+| `MANM_MODEL` | `haiku` | Model for the audit. |
+| `MANM_THINKING_TOKENS` | `0` | Thinking budget for the audit model. With thinking on, one audit can take up to two minutes. |
+| `MANM_HOME` | `~/.claude/my-agents-need-me` | Directory for the ledgers. |
+
+**Cost and wait time.** Each audit costs about $0.03 and 5 s for a 32 KB window. Small windows cost less. The stop waits for the audit. When the list prints, the orchestrator uses one more short turn. Windows without tool calls or subagents get no audit. The hook stops an audit after 100 s.
+
+**Fails open.** The hook only reports. On an error it shows a one-line warning and lets the session stop. Examples: `jq` is missing, the CLI is not signed in, the audit times out.
+
+**Known limits.**
+
+- The audit model can miss items or flag noise. Read the transcript for anything important.
+- A window that ends with a reply and no tool call gets no audit. Exception: a prompt that contains "dismiss" or "ignore".
+- The transcript and subagent files are internal to Claude Code. A change to their format can break the extractor.
+- Long windows are cut in the middle. The footer says so.
+
 ## Develop
 
 ```
 test/run.sh
+test/my-agents-need-me.sh
+test/my-agents-need-me-hook.sh
 cd pr-visuals && npm ci && npm test
 ```
 
-`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json`. `npm test` runs the pr-visuals unit tests and one browser test. CI runs both, `shellcheck`, and JSON validation.
+`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json`. The `my-agents-need-me` tests use a stub CLI and synthetic transcripts. `npm test` runs the pr-visuals unit tests and one browser test. CI runs all of them, `shellcheck`, and JSON validation.
 
 Contributor and agent rules: [AGENTS.md](AGENTS.md).
 
