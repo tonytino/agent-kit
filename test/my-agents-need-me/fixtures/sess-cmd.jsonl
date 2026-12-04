@@ -1,0 +1,7 @@
+{"type":"user","sessionId":"sess-cmd","isSidechain":false,"origin":{"kind":"human"},"timestamp":"2026-04-01T12:00:00.000Z","message":{"role":"user","content":"CMD_PRIOR_PROMPT deploy the widget"}}
+{"type":"assistant","sessionId":"sess-cmd","isSidechain":false,"timestamp":"2026-04-01T12:00:10.000Z","message":{"role":"assistant","content":[{"type":"tool_use","id":"tc1","name":"Bash","input":{"command":"CMD_TOOL make deploy"}}]}}
+{"type":"user","sessionId":"sess-cmd","isSidechain":false,"timestamp":"2026-04-01T12:00:20.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"tc1","content":"deployed","is_error":false}]}}
+{"type":"assistant","sessionId":"sess-cmd","isSidechain":false,"timestamp":"2026-04-01T12:00:30.000Z","message":{"role":"assistant","content":[{"type":"text","text":"CMD_QUESTION Which region should I use?"}]}}
+{"type":"user","sessionId":"sess-cmd","isSidechain":false,"origin":{"kind":"human"},"timestamp":"2026-04-01T12:05:00.000Z","message":{"role":"user","content":"<command-message>my-agents-need-me:manm</command-message>\n<command-name>/my-agents-need-me:manm</command-name>"}}
+{"type":"user","sessionId":"sess-cmd","isSidechain":false,"isMeta":true,"timestamp":"2026-04-01T12:05:01.000Z","message":{"role":"user","content":[{"type":"text","text":"CMD_SKILL_BODY"}]}}
+{"type":"assistant","sessionId":"sess-cmd","isSidechain":false,"timestamp":"2026-04-01T12:05:05.000Z","message":{"role":"assistant","content":[{"type":"text","text":"CMD_LIST_REPLY"}]}}
