@@ -11,10 +11,20 @@ def is_dup($n):
     and ((.summary | norm) == ($n.summary | norm)
       or (($n.quote | norm) != "" and (.quote | norm) == ($n.quote | norm) and .source == $n.source)));
 
-def apply($o):
+# The agent type of a subagent source, from the window.
+def agent_type($w; $source):
+  if $source | startswith("subagent:") then
+    ($source | ltrimstr("subagent:")) as $id
+    | [$w.subagents[]? | select(.id == $id) | .agent_type | strings] | first
+  else null end;
+
+# A prompt can close only items that an earlier window raised.
+def closable($w): (.window | type) != "string" or (($w.window_start? | type) == "string" and $w.window_start > .window);
+
+def apply($o; $w):
   .items |= map(
     .id as $i
-    | if .status != "open" then .
+    | if .status != "open" or (closable($w) | not) then .
       elif any($o.dismissed[]; . == $i) then .status = "dismissed" | .closed_at = $now
       elif any($o.resolved[]; . == $i) then .status = "resolved" | .closed_at = $now
       else . end)
@@ -23,14 +33,17 @@ def apply($o):
       else .items += [{
         id: (([.items[].id] | max // 0) + 1),
         kind: $n.kind, summary: $n.summary, quote: $n.quote, source: $n.source,
-        status: "open", first_seen: $now, closed_at: null
+        agent_type: agent_type($w; $n.source),
+        status: "open", first_seen: $now, closed_at: null,
+        audit: (.audits | length),
+        window: ($w.window_start? // null)
       }] end);
 
 ($out[0] // null) as $o
 | ($cli[0] // {}) as $c
 | ($window[0] // {}) as $w
 | (.items | length) as $before
-| (if $error == "" and $o != null then apply($o) else . end)
+| (if $error == "" and $o != null then apply($o; $w) else . end)
 | .audits += [{
     at: $now,
     model: ((($c.modelUsage? // {}) | keys | first) // $model),

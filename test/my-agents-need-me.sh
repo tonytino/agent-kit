@@ -141,6 +141,11 @@ if grep -qx 'sonnet' "$stub/args.txt"; then ok "MANM_MODEL selects the model"; e
 if grep -q '"id":1' "$stub/stdin.txt" && grep -q '"id":2' "$stub/stdin.txt"; then ok "message lists open items"; else bad "message lists open items"; fi
 
 respond 0 "$(so '{"new_items":[],"resolved":[1,99],"dismissed":[2]}')"
+audit || bad "same-window close audit exits 0"
+check "a prompt cannot close items raised in its own window" '[.items[].status] == ["open","open","open"] and .items[0].window == "2026-01-01T11:00:00.000Z"' "$ledger"
+
+# Marks the items as raised in an earlier window, so that the latest prompt can close them.
+jq '.items |= map(.window = "2026-01-01T10:00:00.000Z")' "$ledger" > "$tmp/l.json" && mv "$tmp/l.json" "$ledger"
 audit || bad "resolve audit exits 0"
 check "resolve" '.items[0] | .status == "resolved" and (.closed_at | type) == "string"' "$ledger"
 check "dismiss" '.items[1] | .status == "dismissed" and (.closed_at | type) == "string"' "$ledger"
