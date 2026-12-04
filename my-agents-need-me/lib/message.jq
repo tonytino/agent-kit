@@ -1,6 +1,14 @@
 # Builds the auditor user message. Input: the extractor window. $ledger: the ledger (slurped).
+# Run with jq -L <lib>.
+
+include "answers";
 
 def open_items: [$ledger[0].items[] | select(.status == "open") | {id, kind, summary, source}];
+
+# Wizard answers about open items, given after the audit raised the item.
+def wizard_answers($answers):
+  [$ledger[0].items[] | select(.status == "open") | .id as $i | answers_for($answers)[]
+   | {item: $i, question, answer}];
 
 def subagent:
   "SUBAGENT " + .id
@@ -12,6 +20,8 @@ def subagent:
 + (open_items | if length == 0 then "none" else map(tojson) | join("\n") end)
 + "\n\n## Latest user prompt\n"
 + (.prompt // "(none)")
++ "\n\n## Wizard answers\n"
++ (wizard_answers(.answers?) | if length == 0 then "none" else map(tojson) | join("\n") end)
 + "\n\n## Transcript window\n"
 + "<transcript>\n"
 + "ORCHESTRATOR" + (if .orchestrator.truncated then " [truncated]" else "" end) + ":\n"

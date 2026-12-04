@@ -1,7 +1,8 @@
 #!/bin/sh
 # Stop hook. Audits the window since the last human prompt. Shows the list of items that need the user.
 # Input: Stop hook JSON on stdin.
-# Output: {"decision":"block","reason":...} that tells the orchestrator to print the list, or nothing.
+# Output: {"decision":"block","reason":...} or nothing. In list mode the reason tells the orchestrator to print the list.
+# In ask mode it tells the orchestrator to ask about each open item with AskUserQuestion.
 # This hook only reports, so it fails open. On an error it prints a systemMessage and exits 0.
 set -u
 
@@ -22,7 +23,7 @@ warn() {
 hooks=$(cd "$(dirname "$0")" && pwd) || warn "cannot find the hooks directory"
 lib=$hooks/../lib
 manm_home=${MANM_HOME:-$HOME/.claude/my-agents-need-me}
-# Matches the prompt that the my-agents-need-me and manm skills write to the transcript.
+# Matches the prompts that the skills of this plugin write to the transcript.
 manm_command_re=$(cat "$lib/command-prompt.re") || warn "cannot read $lib/command-prompt.re"
 
 input=$(cat) || warn "cannot read the hook input"
@@ -45,16 +46,19 @@ firstline() { head -n 1 "$1" 2>/dev/null | cut -c1-200; }
 "$lib/extract.sh" --last-message "$tmp/last.txt" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
   || warn "$(firstline "$tmp/extract.err")"
 
-# The manm command already showed the list in this window.
+# A command of this plugin ran in this window. It showed the list, ran the wizard, or set the mode.
 jq -e --arg re "$manm_command_re" '(.prompt // "") | test($re)' "$tmp/window.json" >/dev/null && exit 0
 
 sid=$(basename "$transcript" .jsonl)
 ledger=$manm_home/$sid.json
 
-# A trivial window gets no audit. Exception: the user dismissed items, and items are open.
+# A trivial window gets no audit. Exception: items are open, and the user dismissed items or answered the wizard.
 if jq -e '.trivial' "$tmp/window.json" >/dev/null; then
-  jq -e '(.prompt // "") | test("\\b(dismiss|ignore)\\b"; "i")' "$tmp/window.json" >/dev/null || exit 0
   jq -e 'any(.items[]?; .status == "open")' "$ledger" >/dev/null 2>&1 || exit 0
+  if ! jq -e '(.prompt // "") | test("\\b(dismiss|ignore)\\b"; "i")' "$tmp/window.json" >/dev/null; then
+    jq -e -L "$lib" --slurpfile w "$tmp/window.json" 'include "answers";
+      any(.items[]; .status == "open" and (answers_for($w[0].answers?) | length) > 0)' "$ledger" >/dev/null 2>&1 || exit 0
+  fi
 fi
 
 # Runs the audit with a time limit, so that the hook timeout does not cancel the hook first.
@@ -89,7 +93,8 @@ show=$(jq -r '
     else "no" end' "$ledger") || warn "cannot read $ledger"
 [ "$show" = yes ] || exit 0
 
-list=$("$lib/render.sh" "$ledger" list 2> "$tmp/render.err") || warn "$(firstline "$tmp/render.err")"
+mode=$(jq -r 'if .mode == "ask" then "ask" else "list" end' "$ledger") || warn "cannot read $ledger"
+list=$("$lib/render.sh" "$ledger" "$mode" 2> "$tmp/render.err") || warn "$(firstline "$tmp/render.err")"
 
 # Records the window, so that the list shows once per window.
 new=$(mktemp "$ledger.XXXXXX") || warn "cannot write $ledger"
@@ -99,7 +104,14 @@ else
   rm -f "$new"
 fi
 
-jq -cn --arg list "$list" '{
-  decision: "block",
-  reason: ("my-agents-need-me: Output the markdown below verbatim as your final message. Add nothing. Take no other action. Then stop.\n\n" + $list)
-}'
+if [ "$mode" = ask ]; then
+  jq -cn --arg list "$list" '{
+    decision: "block",
+    reason: ("my-agents-need-me: Follow the instructions below.\n\n" + $list)
+  }'
+else
+  jq -cn --arg list "$list" '{
+    decision: "block",
+    reason: ("my-agents-need-me: Output the markdown below verbatim as your final message. Add nothing. Take no other action. Then stop.\n\n" + $list)
+  }'
+fi

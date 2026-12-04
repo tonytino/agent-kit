@@ -43,12 +43,15 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/manm-audit.XXXXXX") || die "cannot create a tem
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 
+# The mode of a new ledger: MANM_MODE when it is ask or list, else list.
+default_mode() { case ${MANM_MODE:-} in ask | list) echo "$MANM_MODE" ;; *) echo list ;; esac; }
+
 if [ -f "$ledger" ]; then
   jq -e 'type == "object" and (.items | type) == "array" and (.audits | type) == "array"' \
     "$ledger" >/dev/null 2>&1 || die "ledger is not valid, left unchanged: $ledger"
   cp "$ledger" "$tmp/ledger.json" || die "cannot read $ledger"
 else
-  jq -n --arg sid "$sid" '{session_id: $sid, mode: "list", items: [], audits: []}' > "$tmp/ledger.json"
+  jq -n --arg sid "$sid" --arg mode "$(default_mode)" '{session_id: $sid, mode: $mode, items: [], audits: []}' > "$tmp/ledger.json"
 fi
 
 # Replaces null or invalid JSON files with null, so that ledger.jq can read them.
@@ -62,7 +65,7 @@ nullify() {
 update_ledger() {
   nullify "$tmp/window.json" "$tmp/cli.json" "$tmp/out.json"
   new=$(mktemp "$ledger.XXXXXX") || return 1
-  if jq -f "$lib/ledger.jq" \
+  if jq -L "$lib" -f "$lib/ledger.jq" \
     --slurpfile out "$tmp/out.json" --slurpfile cli "$tmp/cli.json" --slurpfile window "$tmp/window.json" \
     --arg error "$1" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg model "$model" \
     "$tmp/ledger.json" > "$new" && mv "$new" "$ledger"; then
@@ -85,7 +88,7 @@ firstline() { [ -f "$1" ] && head -n 1 "$1" | cut -c1-200; }
 "$lib/extract.sh" --last-message "$last" --skip-prompt "$skip" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
   || fail "extract failed: $(firstline "$tmp/extract.err")"
 
-jq -r -f "$lib/message.jq" --slurpfile ledger "$tmp/ledger.json" "$tmp/window.json" > "$tmp/message.txt" \
+jq -r -L "$lib" -f "$lib/message.jq" --slurpfile ledger "$tmp/ledger.json" "$tmp/window.json" > "$tmp/message.txt" \
   || fail "cannot build the audit message"
 
 command -v "$bin" >/dev/null 2>&1 || fail "claude CLI not found: $bin"

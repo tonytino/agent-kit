@@ -4,6 +4,7 @@
 # The window starts at the last human prompt. It includes the subagents that ran in the window.
 # --last-message: the final assistant message. The window gets it when the transcript lacks it.
 # --skip-prompt: prompts that match the regex do not start a window.
+# "answers" lists the AskUserQuestion answers in the whole transcript. The audit uses them to close items.
 set -u
 
 die() { echo "my-agents-need-me: $1" >&2; exit 1; }
@@ -81,5 +82,6 @@ jq --slurpfile subs "$tmp/subs.jsonl" '
       last_message_added,
       prompt,
       orchestrator,
-      subagents: $s
+      subagents: $s,
+      answers
     }' "$tmp/main.json" || die "cannot build the window"
