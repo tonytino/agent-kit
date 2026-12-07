@@ -1,9 +1,10 @@
 #!/bin/sh
-# Audits the latest window of a Claude Code session with a cheap model and updates the ledger.
-# Usage: audit.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>
-# The options go to extract.sh.
+# Audits the window of a Claude Code session since the last successful audit with a cheap model, and updates the ledger.
+# Usage: audit.sh <transcript.jsonl>
 # Ledger: ${MANM_HOME:-$HOME/.claude/my-agents-need-me}/<session_id>.json
-# On failure the ledger items stay unchanged. The audit log records the error. Exit status is 1.
+# The window starts where the last successful audit ended, else at the session start.
+# An empty window gets no model call. The ledger records a skipped audit.
+# On failure the ledger items and the cursor stay unchanged. The audit log records the error. Exit status is 1.
 set -u
 
 # Recursion guard. The audit model runs with MANM_AUDIT=1.
@@ -11,19 +12,9 @@ set -u
 
 die() { echo "my-agents-need-me: $1" >&2; exit 1; }
 
-usage="usage: audit.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>"
+usage="usage: audit.sh <transcript.jsonl>"
 command -v jq >/dev/null 2>&1 || die "jq is not installed"
-last=/dev/null
-skip=""
-while [ $# -gt 0 ]; do
-  case $1 in
-    --last-message) [ $# -ge 2 ] || die "$usage"; last=$2; shift 2 ;;
-    --skip-prompt) [ $# -ge 2 ] || die "$usage"; skip=$2; shift 2 ;;
-    --) shift; break ;;
-    -*) die "$usage" ;;
-    *) break ;;
-  esac
-done
+case ${1:-} in -*) die "$usage" ;; esac
 [ $# -eq 1 ] || die "$usage"
 transcript=$1
 lib=$(cd "$(dirname "$0")" && pwd) || die "cannot find the lib directory"
@@ -43,15 +34,12 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/manm-audit.XXXXXX") || die "cannot create a tem
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 
-# The mode of a new ledger: MANM_MODE when it is ask or list, else list.
-default_mode() { case ${MANM_MODE:-} in ask | list) echo "$MANM_MODE" ;; *) echo list ;; esac; }
-
 if [ -f "$ledger" ]; then
   jq -e 'type == "object" and (.items | type) == "array" and (.audits | type) == "array"' \
     "$ledger" >/dev/null 2>&1 || die "ledger is not valid, left unchanged: $ledger"
   cp "$ledger" "$tmp/ledger.json" || die "cannot read $ledger"
 else
-  jq -n --arg sid "$sid" --arg mode "$(default_mode)" '{session_id: $sid, mode: $mode, items: [], audits: []}' > "$tmp/ledger.json"
+  jq -n --arg sid "$sid" '{session_id: $sid, items: [], audits: []}' > "$tmp/ledger.json"
 fi
 
 # Replaces null or invalid JSON files with null, so that ledger.jq can read them.
@@ -61,13 +49,13 @@ nullify() {
   done
 }
 
-# update_ledger <error>: writes the ledger atomically.
+# update_ledger <error> [skipped]: writes the ledger atomically.
 update_ledger() {
   nullify "$tmp/window.json" "$tmp/cli.json" "$tmp/out.json"
   new=$(mktemp "$ledger.XXXXXX") || return 1
   if jq -L "$lib" -f "$lib/ledger.jq" \
     --slurpfile out "$tmp/out.json" --slurpfile cli "$tmp/cli.json" --slurpfile window "$tmp/window.json" \
-    --arg error "$1" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg model "$model" \
+    --arg error "$1" --arg skipped "${2:-}" --arg now "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg model "$model" \
     "$tmp/ledger.json" > "$new" && mv "$new" "$ledger"; then
     return 0
   fi
@@ -85,8 +73,37 @@ fail() {
 
 firstline() { [ -f "$1" ] && head -n 1 "$1" | cut -c1-200; }
 
-"$lib/extract.sh" --last-message "$last" --skip-prompt "$skip" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
+# summary: one JSON line on stdout.
+summary() {
+  jq -c --arg ledger "$ledger" '{
+    session_id,
+    new_items: .audits[-1].new_items,
+    skipped: (.audits[-1].skipped == true),
+    open: ([.items[] | select(.status == "open")] | length),
+    ledger: $ledger
+  }' "$ledger"
+}
+
+after=$(jq -r -L "$lib" 'include "common"; cursor.after // ""' "$tmp/ledger.json") || die "cannot read the cursor in $ledger"
+from=$(jq -r -L "$lib" 'include "common"; cursor.from // ""' "$tmp/ledger.json") || die "cannot read the cursor in $ledger"
+if [ -n "$after" ]; then
+  set -- --after "$after"
+elif [ -n "$from" ]; then
+  set -- --from "$from"
+else
+  set --
+fi
+
+"$lib/extract.sh" "$@" "$transcript" > "$tmp/window.json" 2> "$tmp/extract.err" \
   || fail "extract failed: $(firstline "$tmp/extract.err")"
+
+if jq -e '.empty' "$tmp/window.json" >/dev/null 2>&1; then
+  echo null > "$tmp/cli.json"
+  echo null > "$tmp/out.json"
+  update_ledger "" true || die "cannot write $ledger"
+  summary
+  exit 0
+fi
 
 jq -r -L "$lib" -f "$lib/message.jq" --slurpfile ledger "$tmp/ledger.json" "$tmp/window.json" > "$tmp/message.txt" \
   || fail "cannot build the audit message"
@@ -117,10 +134,4 @@ jq -e -f "$lib/parse.jq" "$tmp/cli.json" > "$tmp/out.json" 2>/dev/null \
   || fail "model output failed validation"
 
 update_ledger "" || die "cannot write $ledger"
-
-jq -c --arg ledger "$ledger" '{
-  session_id,
-  new_items: .audits[-1].new_items,
-  open: ([.items[] | select(.status == "open")] | length),
-  ledger: $ledger
-}' "$ledger"
+summary

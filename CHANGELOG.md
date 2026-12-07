@@ -8,14 +8,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ### Added
 - `my-agents-need-me` plugin. Keeps a per-session list of items that need the user: questions, decisions, deviations, unverified work, failures worked around, outward actions, dropped promises, and resolved conflicts.
-- Extractor for the window since the last human prompt, with subagents.
-- Auditor. A separate `claude -p` call with Haiku and thinking off. Settings `MANM_MODEL`, `MANM_THINKING_TOKENS`, `MANM_HOME`.
-- `Stop` hook. Audits each window and shows the list when items are new, or once per window while items are open. It fails open. `MY_AGENTS_NEED_ME=off` disables it.
-- Commands `/my-agents-need-me` and the alias `/manm`. The argument `cost` shows the cost of each audit.
-- `dismiss N` in a normal reply closes item N.
-- Ask mode. Commands `/my-agents-need-me-ask` and the alias `/manm-ask` ask about each open item with AskUserQuestion, then act on the answers.
-- `/my-agents-need-me mode ask|list` and `/manm mode ask|list` set what the `Stop` hook shows for the session. `mode` without a value shows the mode. `MANM_MODE` sets the mode of new sessions.
-- The audit reads AskUserQuestion answers. An answer closes the item it names. A "Dismiss" answer always closes the item. A skipped item stays open.
+- Commands `/my-agents-need-me` and the alias `/manm`. They audit the work since the last successful audit, then print the list. The argument `cost` shows the cost of each audit.
+- Commands `/my-agents-need-me-ask` and the alias `/manm-ask`. They audit like `/manm`, then ask about each open item with AskUserQuestion and act on the answers.
+- Extractor. The window starts after the last successful audit, or at the session start. It holds the orchestrator, its subagents, and all user prompts in order. It leaves out the commands of this plugin and their output.
+- Auditor. A separate `claude -p` call with Haiku and thinking off. Settings `MANM_MODEL`, `MANM_THINKING_TOKENS`, `MANM_HOME`. An empty window gets no model call. A failed audit does not move the window.
+- `dismiss N` in a normal reply closes item N at the next audit. Only a prompt or a wizard answer after the audit raised an item can close it.
+- A wizard answer closes the item it names. A "Dismiss" answer always closes the item. A skipped item stays open.
+- Duplicate check. A new item with the same quote as an open item, or a quote that contains it, is not added. Kind and source do not matter.
+- `SessionStart` hook. Records the transcript path of the session for the commands. It makes no model call.
 
 ## [pr-visuals 0.2.0] - 2026-11-20
 

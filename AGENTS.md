@@ -9,9 +9,9 @@ Rules for agents and people who change this repository.
 block-self-bind-schedule/         Claude Code hook plugin.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, guard.sh, guard.jq, remind.sh
-my-agents-need-me/                Claude Code plugin. Audits session windows for items that need the user.
+my-agents-need-me/                Claude Code plugin. On command, audits the session for items that need the user.
   .claude-plugin/plugin.json
-  hooks/                          hooks.json, stop.sh, record.sh
+  hooks/                          hooks.json, record.sh (SessionStart)
   lib/                            extract.sh, audit.sh, render.sh, cli.sh, jq filters, rubric.md, wizard.md, schema.json
   skills/                         my-agents-need-me, my-agents-need-me-ask, and their aliases manm and manm-ask
 pr-visuals/                       Skill, CLI, and GitHub Action.
@@ -34,7 +34,7 @@ Run these before you commit:
 ```
 test/run.sh
 test/my-agents-need-me.sh
-test/my-agents-need-me-hook.sh
+test/my-agents-need-me-cli.sh
 cd pr-visuals && npm ci && npm test
 ```
 
@@ -62,7 +62,7 @@ CI also runs `shellcheck` on shell scripts and validates every JSON file.
 
 ## Conventions
 
-- Hooks that guard fail closed. Hooks that only report fail open: on an error they warn and allow the action.
+- Hooks that guard fail closed. Hooks that only record data fail open and silent: on an error they exit 0 and print nothing.
 - Pin third-party GitHub Actions to a full commit SHA with a version comment.
 - Do not put untrusted event fields (labels, PR bodies, titles) into `run:` scripts. Pass them through `env`.
 - pr-visuals: plain ESM JavaScript with JSDoc. No runtime dependency other than `playwright`.

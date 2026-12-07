@@ -1,32 +1,35 @@
 #!/bin/sh
 # Prints the audit window of a Claude Code session as one JSON object.
-# Usage: extract.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>
-# The window starts at the last human prompt. It includes the subagents that ran in the window.
-# --last-message: the final assistant message. The window gets it when the transcript lacks it.
-# --skip-prompt: prompts that match the regex do not start a window.
-# "answers" lists the AskUserQuestion answers in the whole transcript. The audit uses them to close items.
+# Usage: extract.sh [--after <time> | --from <time>] <transcript.jsonl>
+# --after: the window holds the entries after this time. --from: the entries at or after this time.
+# With neither, the window holds the whole session. The window includes subagent entries by the same rule.
+# The window drops the prompts that run the commands of this plugin, and the output of these commands.
+# window_end is the cursor for the next window: the last entry time that the window covers.
 set -u
 
 die() { echo "my-agents-need-me: $1" >&2; exit 1; }
-usage="usage: extract.sh [--last-message <file>] [--skip-prompt <regex>] <transcript.jsonl>"
+usage="usage: extract.sh [--after <time> | --from <time>] <transcript.jsonl>"
 
 command -v jq >/dev/null 2>&1 || die "jq is not installed"
-last=/dev/null
-skip=""
+after=""
+from=""
 while [ $# -gt 0 ]; do
   case $1 in
-    --last-message) [ $# -ge 2 ] || die "$usage"; last=$2; shift 2 ;;
-    --skip-prompt) [ $# -ge 2 ] || die "$usage"; skip=$2; shift 2 ;;
+    --after) [ $# -ge 2 ] || die "$usage"; after=$2; shift 2 ;;
+    --from) [ $# -ge 2 ] || die "$usage"; from=$2; shift 2 ;;
     --) shift; break ;;
     -*) die "$usage" ;;
     *) break ;;
   esac
 done
 [ $# -eq 1 ] || die "$usage"
-[ -f "$last" ] || [ "$last" = /dev/null ] || die "last message file not found: $last"
+[ -z "$after" ] || [ -z "$from" ] || die "$usage"
 transcript=$1
 [ -f "$transcript" ] || die "transcript not found: $transcript"
 lib=$(cd "$(dirname "$0")" && pwd) || die "cannot find the lib directory"
+cmdre=$(cat "$lib/command-prompt.re") || die "cannot read $lib/command-prompt.re"
+# Entries after this time can still change while the extractor reads. The cursor stays at or before it.
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 
 int() {
   case $2 in
@@ -47,17 +50,16 @@ tmp=$(mktemp -d "${TMPDIR:-/tmp}/manm-extract.XXXXXX") || die "cannot create a t
 trap 'rm -rf "$tmp"' EXIT
 trap 'exit 1' INT TERM
 
-# run <mode> <budget> <start> <id> <meta file> <last message file> <skip regex> <transcript>
+# run <mode> <budget> <id> <meta file> <transcript>
 run() {
-  jq -nR -f "$lib/extract.jq" \
-    --arg mode "$1" --argjson budget "$2" --arg start "$3" --arg id "$4" --rawfile metaraw "$5" \
-    --rawfile last "$6" --arg skip "$7" \
+  jq -nR -L "$lib" -f "$lib/extract.jq" \
+    --arg mode "$1" --argjson budget "$2" --arg id "$3" --rawfile metaraw "$4" \
+    --arg after "$after" --arg from "$from" --arg cmdre "$cmdre" \
     --arg sid "$sid" --argjson tcap "$tcap" --argjson ecap "$ecap" --argjson pcap "$pcap" \
-    "$8"
+    "$5"
 }
 
-run main "$orch" "" "" /dev/null "$last" "$skip" "$transcript" > "$tmp/main.json" || die "cannot read $transcript"
-start=$(jq -r '.window_start // ""' "$tmp/main.json") || die "cannot read the window start"
+run main "$orch" "" /dev/null "$transcript" > "$tmp/main.json" || die "cannot read $transcript"
 
 : > "$tmp/subs.jsonl"
 if [ -d "$subdir" ]; then
@@ -67,21 +69,24 @@ if [ -d "$subdir" ]; then
     id=${id#agent-}
     meta=${f%.jsonl}.meta.json
     [ -f "$meta" ] || meta=/dev/null
-    run sub "$sub" "$start" "$id" "$meta" /dev/null "" "$f" >> "$tmp/subs.jsonl" || die "cannot read $f"
+    run sub "$sub" "$id" "$meta" "$f" >> "$tmp/subs.jsonl" || die "cannot read $f"
   done
 fi
 
-jq --slurpfile subs "$tmp/subs.jsonl" '
+jq -L "$lib" --slurpfile subs "$tmp/subs.jsonl" --arg after "$after" --arg now "$now" 'include "common";
   ($subs | sort_by(.first_ts // "")) as $s
+  | ([.last_ts, $s[].last_ts] | map(strings) | max_by(ts_key)) as $seen
   | {
       session_id,
       window_start,
-      trivial: (.tool_uses == 0 and ($s | length) == 0),
+      # The next window starts after this time. With no new entries, the cursor stays.
+      window_end: (if $seen == null then (if $after == "" then null else $after end)
+                   else [$seen, $now] | min_by(ts_key) end),
+      empty: (.orchestrator.text == "" and ($s | length) == 0),
       truncated: (.truncated or any($s[]; .truncated)),
-      tool_uses,
-      last_message_added,
-      prompt,
+      prompt_times,
+      context_prompt,
       orchestrator,
-      subagents: $s,
+      subagents: [$s[] | del(.last_ts)],
       answers
     }' "$tmp/main.json" || die "cannot build the window"

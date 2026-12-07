@@ -93,50 +93,45 @@ Requires `jq` and the `claude` CLI on the machine that runs the session. The aud
 
 **Problem.** You give an orchestrator agent a task and step away. It spawns subagents. When you come back, the items that need you are spread over a long transcript: questions, choices it made for you, failures it worked around, comments it posted.
 
-**What it does.** A `Stop` hook audits the window since your last prompt, with the orchestrator and its subagents. A cheap model (Haiku, thinking off) does the audit in a separate call. The hook keeps a ledger of items per session. When an audit adds items, the orchestrator prints the list as its final message. The list also prints once in each new window while items are open. When nothing is open, the hook prints nothing.
+**What it does.** The plugin acts only when you run a command. Run `/manm`. A cheap model (Haiku, thinking off) audits the work since the last successful audit, in a separate call. The first audit of a session covers the work since the session start. The window holds the orchestrator, its subagents, and every prompt that you typed, in order. The plugin keeps a ledger of items per session and prints the list.
 
-Each item has a stable number. Reply normally to answer. Write `dismiss N` to close item N. The next audit closes items that your reply answers or dismisses.
+Each item has a stable number. Reply normally to answer. Write `dismiss N` to close item N. The next `/manm` closes the items that a later prompt of yours answers or dismisses. Only a prompt or a wizard answer that comes after the audit raised an item can close it.
 
-**Ask mode.** The list is the default. In ask mode the orchestrator asks you about each open item with the AskUserQuestion tool. Each question shows the item number and summary. The orchestrator writes the options from its knowledge of the work. Every question has a "Dismiss" option, and the tool adds a free-text option. The orchestrator asks at most 4 questions per round and uses more rounds for more items. After the last round it acts on your answers as if you typed them, then shows the cost footer.
+The list shows new items first, then items that are still open. Each line has the kind, a one-line summary, a short quote, and the source: the orchestrator or a subagent. A footer shows the tokens, cost, and time of the latest audit, and the session total. When nothing happened since the last audit, the command makes no model call and the footer says so.
 
-Run `/manm-ask` to start the wizard once. Run `/manm mode ask` to make the `Stop` hook use the wizard for the rest of the session. Run `/manm mode list` to go back.
+An item that has the same quote as an open item is a duplicate, whatever its kind or source. A quote that contains the other also matches. The ledger keeps one item.
 
-The next audit closes the items that you answered or dismissed in the wizard. A "Dismiss" answer always closes the item. For other answers the audit model decides: a choice, an accept, or "fix it now" closes the item, and "tell me more" keeps it open. An item that you skip stays open, and the wizard asks about it again in the next window. When the next prompt gets no audit of its own, wizard answers still start one.
+**Ask.** Run `/manm-ask` to answer the items in a wizard. It audits like `/manm`. Then the orchestrator asks you about each open item with the AskUserQuestion tool. Each question shows the item number and summary. The orchestrator writes the options from its knowledge of the work. Every question has a "Dismiss" option, and the tool adds a free-text option. The orchestrator asks at most 4 questions per round and uses more rounds for more items. After the last round it acts on your answers as if you typed them, then shows the cost footer.
 
-The list shows new items first, then items that are still open. Each line has the kind, a one-line summary, a short quote, and the source: the orchestrator or a subagent. A footer shows the tokens, cost, and time of the latest audit, and the session total.
+The next `/manm` or `/manm-ask` closes the items that you answered or dismissed in the wizard. A "Dismiss" answer always closes the item. For other answers the audit model decides: a choice, an accept, or "fix it now" closes the item, and "tell me more" keeps it open. An item that you skip stays open.
 
 | Command | Description |
 | --- | --- |
-| `/my-agents-need-me` | Audit the work since the last prompt, then show the list. |
+| `/my-agents-need-me` | Audit the work since the last audit, then show the list. |
 | `/my-agents-need-me cost` | Show one row per audit: time, model, tokens, cost, seconds, new items, error. Then the total. |
-| `/my-agents-need-me mode` | Show the mode of the `Stop` hook: `list` or `ask`. |
-| `/my-agents-need-me mode ask` | Make the `Stop` hook ask about open items with AskUserQuestion, for this session. |
-| `/my-agents-need-me mode list` | Make the `Stop` hook print the list, for this session. This is the default. |
-| `/my-agents-need-me-ask` | Audit the work since the last prompt, then ask about each open item with AskUserQuestion. |
-| `/manm`, `/manm cost`, `/manm mode [ask\|list]` | Alias. Claude Code also shows these as `/my-agents-need-me:manm`. |
+| `/my-agents-need-me-ask` | Audit the work since the last audit, then ask about each open item with AskUserQuestion. |
+| `/manm`, `/manm cost` | Alias. Claude Code also shows these as `/my-agents-need-me:manm`. |
 | `/manm-ask` | Alias of `/my-agents-need-me-ask`. Claude Code also shows it as `/my-agents-need-me:manm-ask`. |
 
 **Settings.** Set these in the environment that launches Claude Code.
 
 | Variable | Default | Effect |
 | --- | --- | --- |
-| `MY_AGENTS_NEED_ME` | unset | `off` disables the hook. The commands still work. |
 | `MANM_MODEL` | `haiku` | Model for the audit. |
 | `MANM_THINKING_TOKENS` | `0` | Thinking budget for the audit model. With thinking on, one audit can take up to two minutes. |
 | `MANM_HOME` | `~/.claude/my-agents-need-me` | Directory for the ledgers. |
-| `MANM_MODE` | `list` | Mode of new sessions: `list` or `ask`. `/manm mode` changes it for one session. Other values give `list`. |
 
-**Cost and wait time.** Each audit costs about $0.03 and 5 s for a 32 KB window. Small windows cost less. The stop waits for the audit. When the list prints, the orchestrator uses one more short turn. Windows without tool calls or subagents get no audit. The hook stops an audit after 100 s.
+**Cost and wait time.** Each audit costs about $0.03 and 5 s for a 32 KB window. Small windows cost less. The command waits for the audit.
 
-**Fails open.** The hook only reports. On an error it shows a one-line warning and lets the session stop. Examples: `jq` is missing, the CLI is not signed in, the audit times out.
+**SessionStart hook.** A `SessionStart` hook records where the session transcript is, so that the commands can find it. It makes no model call and prints nothing. On an error it does nothing.
 
 **Known limits.**
 
 - The audit model can miss items or flag noise. Read the transcript for anything important.
-- A window that ends with a reply and no tool call gets no audit. Exception: a prompt that contains "dismiss" or "ignore".
 - The transcript and subagent files are internal to Claude Code. A change to their format can break the extractor.
-- Long windows are cut in the middle. The footer says so.
-- The wizard needs AskUserQuestion. Headless `claude -p` does not have it, so in ask mode the orchestrator prints the items and the footer as a list.
+- Long windows are cut in the middle. The footer says so. Run `/manm` more often to keep windows short.
+- A failed audit does not move the window. The next command audits the same work again, plus the new work.
+- The wizard needs AskUserQuestion. Headless `claude -p` does not have it, so `/manm-ask` prints the items and the footer as a list.
 - The audit links a wizard answer to an item by the "Item N" header or question prefix. Answers to other questions close no item.
 
 ## Develop
@@ -144,7 +139,7 @@ The list shows new items first, then items that are still open. Each line has th
 ```
 test/run.sh
 test/my-agents-need-me.sh
-test/my-agents-need-me-hook.sh
+test/my-agents-need-me-cli.sh
 cd pr-visuals && npm ci && npm test
 ```
 

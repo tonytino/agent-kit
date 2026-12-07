@@ -44,18 +44,21 @@ def item_line:
 def section($title; $items):
   if ($items | length) == 0 then [] else ["### " + $title, ""] + [$items[] | item_line] + [""] end;
 
+# Skipped audits had an empty window and made no model call. The footer and the cost view count only real audits.
 def footer:
-  .audits as $a
-  | if ($a | length) == 0 then ["No audits yet."]
-    else
-      $a[-1] as $l
-      | ["Latest audit: " + ($l | tokens_in | commas) + " tokens in (" + ($l | cache_in | commas) + " from cache), "
-          + ($l.output_tokens | n0 | commas) + " out, " + ($l.cost_usd | n0 | usd) + ", "
-          + ($l.duration_ms | n0 | secs) + " s. Session total: " + ([$a[].cost_usd | n0] | add | usd)
-          + " over " + ($a | length | tostring) + " audit" + (if ($a | length) == 1 then "" else "s" end) + "."]
-      + (if $l.truncated == true then ["The window was truncated. The audit saw only its start and end."] else [] end)
-      + (if $l.error != null then ["The latest audit failed: " + ($l.error | oneline) + ". The list shows earlier results."] else [] end)
-    end;
+  [.audits[] | select(.skipped != true)] as $a
+  | (.audits[-1] // {}) as $z
+  | (if ($a | length) == 0 then ["No audits yet."]
+     else
+       $a[-1] as $l
+       | ["Latest audit: " + ($l | tokens_in | commas) + " tokens in (" + ($l | cache_in | commas) + " from cache), "
+           + ($l.output_tokens | n0 | commas) + " out, " + ($l.cost_usd | n0 | usd) + ", "
+           + ($l.duration_ms | n0 | secs) + " s. Session total: " + ([$a[].cost_usd | n0] | add | usd)
+           + " over " + ($a | length | tostring) + " audit" + (if ($a | length) == 1 then "" else "s" end) + "."]
+       + (if $z.skipped != true and $l.truncated == true then ["The window was truncated. The audit saw only its start and end."] else [] end)
+       + (if $z.skipped != true and $l.error != null then ["The latest audit failed: " + ($l.error | oneline) + ". The list shows earlier results."] else [] end)
+     end)
+  + (if $z.skipped == true then ["No new activity since the latest audit. No model call ran."] else [] end);
 
 def list:
   ([.items[] | select(.status == "open")]) as $open
@@ -69,7 +72,7 @@ def list:
     + (if ($open | length) == 0 then ["Nothing needs you.", ""]
        else section("New"; $new) + section("Still open"; $old) end)
     + footer
-    + ["", "Reply normally. To close an item, write \"dismiss N\"."]
+    + ["", "Reply normally. To close an item, write \"dismiss N\". The next /manm closes it."]
   | join("\n");
 
 # Instructions for the orchestrator to ask about each open item with AskUserQuestion.
@@ -87,7 +90,7 @@ def ask:
 def cell: if . == null then "-" else tostring | oneline | gsub("\\|"; "\\|") end;
 
 def cost:
-  .audits as $a
+  [.audits[] | select(.skipped != true)] as $a
   | ["## Audit cost", "",
      "| Time (UTC) | Model | Tokens in | Tokens out | Cost | Seconds | New items | Error |",
      "| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |"]

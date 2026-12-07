@@ -1,6 +1,6 @@
 ---
 name: manm-ask
-description: 'Alias of my-agents-need-me-ask. Audits the work since the last prompt, then asks the user about each open item with AskUserQuestion. Use when the user runs /manm-ask.'
+description: 'Alias of my-agents-need-me-ask. Audits the work since the last audit, then asks the user about each open item with AskUserQuestion. Use when the user runs /manm-ask.'
 allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/lib/cli.sh *)
 disable-model-invocation: true
 ---

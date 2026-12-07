@@ -1,7 +1,7 @@
 # Builds the auditor user message. Input: the extractor window. $ledger: the ledger (slurped).
 # Run with jq -L <lib>.
 
-include "answers";
+include "common";
 
 def open_items: [$ledger[0].items[] | select(.status == "open") | {id, kind, summary, source}];
 
@@ -18,8 +18,8 @@ def subagent:
 
 "## Open items\n"
 + (open_items | if length == 0 then "none" else map(tojson) | join("\n") end)
-+ "\n\n## Latest user prompt\n"
-+ (.prompt // "(none)")
++ "\n\n## Earlier user prompt\n"
++ (.context_prompt // "(none)")
 + "\n\n## Wizard answers\n"
 + (wizard_answers(.answers?) | if length == 0 then "none" else map(tojson) | join("\n") end)
 + "\n\n## Transcript window\n"

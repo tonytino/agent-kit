@@ -1,7 +1,7 @@
 #!/bin/sh
-# SessionStart and Stop helper. Records session_id -> transcript_path under MANM_HOME/sessions/.
+# SessionStart hook. Records session_id -> transcript_path under MANM_HOME/sessions/.
 # The manm command uses the record to find the transcript of the current session.
-# Input: hook JSON on stdin. Prints nothing. Always exits 0.
+# Input: hook JSON on stdin. Makes no model call. Fails open and silent: prints nothing and always exits 0.
 set -u
 
 [ "${MANM_AUDIT+set}" = set ] && exit 0
