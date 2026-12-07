@@ -1,7 +1,9 @@
-# Audit window filter. Input: raw transcript lines (run with jq -nR).
-# $mode "main": the main session transcript. Output: the window from the last human prompt.
-# $mode "sub": one subagent transcript. Output: its entries at or after $start, or nothing.
-# $last: the final assistant message, or "". $skip: a regex. Prompts that match it do not start a window.
+# Audit window filter. Input: raw transcript lines (run with jq -nR -L <lib>).
+# $mode "main": the main session transcript. $mode "sub": one subagent transcript.
+# The window holds the entries after $after, or at or after $from. With neither, it holds the whole transcript.
+# $cmdre: a regex. Human prompts that match it are commands of this plugin. The window drops them.
+
+include "common";
 
 def cap($n): if length > $n then .[0:$n] + " ...[cut]" else . end;
 
@@ -28,7 +30,13 @@ def client_text:
   content_kind == "string"
   and (.message.content | test("^<(local-command-|task-notification|bash-stdout|bash-stderr)"));
 
-def skipped: $skip != "" and (content_text | test($skip));
+def in_window:
+  ((.timestamp // "") | ts_key) as $t
+  | if $after != "" then $t > ($after | ts_key)
+    elif $from != "" then $t >= ($from | ts_key)
+    else true end;
+
+def is_command: content_text | test($cmdre);
 
 def is_notification:
   .origin.kind == "task-notification"
@@ -37,18 +45,17 @@ def is_notification:
 # Transcripts with an origin field mark human prompts directly.
 def human_strict:
   .type == "user" and .origin.kind == "human" and .isMeta != true
-  and (content_kind == "string" or content_kind == "array") and (has_tool_result | not)
-  and (skipped | not);
+  and (content_kind == "string" or content_kind == "array") and (has_tool_result | not);
 
 # Transcripts without an origin field.
 def human_fallback:
   .type == "user" and .isMeta != true and .isSidechain != true
   and .isCompactSummary != true and .isVisibleInTranscriptOnly != true
   and (content_kind == "string" or has_text) and (has_tool_result | not)
-  and (client_text | not) and (skipped | not);
+  and (client_text | not);
 
 # The list and the cost view that my-agents-need-me makes the orchestrator print. They are not evidence.
-def own_output: test("\\A\\s*## (My agents need me|Audit cost)\n");
+def own_output: test("\\A\\s*(## (My agents need me|Audit cost)\n|my-agents-need-me: )");
 
 def tool_use_ids($name): [.[] | select(.type == "assistant") | parts[] | select(.type == "tool_use" and .name == $name) | .id];
 
@@ -94,8 +101,9 @@ def render_assistant:
 def render_errors:
   parts[] | select(.type == "tool_result" and .is_error == true) | "TOOL_ERROR: " + (result_text | cap($ecap));
 
-def render_main($aids):
-  if .type == "assistant" then render_assistant
+def render_main($aids; $human):
+  if $human then (if is_command then empty else "USER_PROMPT: " + (content_text | cap($pcap)) end)
+  elif .type == "assistant" then render_assistant
   elif .type == "user" then
     if has_tool_result then render_errors, render_answers($aids)
     elif is_notification then "NOTIFICATION: " + (content_text | cap($ecap))
@@ -118,50 +126,47 @@ def budget($n):
     | {text: (.[0:$h] + "\n[... " + ((length - 2 * $h) | tostring) + " chars cut ...]\n" + .[length - $h:]), truncated: true}
   else {text: ., truncated: false} end;
 
-def tool_use_count: [.[] | select(.type == "assistant") | parts[] | select(.type == "tool_use")] | length;
+def last_ts: [.[] | .timestamp | strings] | max_by(ts_key);
 
 def main:
   . as $all
   | any(.[]; .type == "user" and has("origin")) as $has_origin
-  | ([range(0; length) | select($all[.] | if $has_origin then human_strict else human_fallback end)] | last) as $hi
-  | (if $hi == null then null else $all[$hi] end) as $human
-  | (if $hi == null then $all else $all[$hi + 1:] end) as $win
-  | (if $human == null then null else $human | content_text end) as $prompt
-  | ($last | sub("\\A\\s+"; "") | sub("\\s+\\z"; "")) as $lm
+  | [.[] | {e: ., human: (if $has_origin then human_strict else human_fallback end)}] as $tagged
+  | [$tagged[] | select(.e | in_window)] as $win
+  | ([$tagged[] | select(.human and (.e | in_window | not) and (.e | is_command | not)) | .e] | last) as $ctx
+  | [$win[] | select(.human and (.e | is_command | not)) | .e] as $prompts
   | ($all | tool_use_ids("AskUserQuestion")) as $aids
-  | ([$win[] | render_main($aids)] | join("\n")) as $text
-  | ($lm != "" and ($text | contains($lm) | not)) as $add_last
-  | (if $add_last then ([$text, "ASSISTANT: " + $lm] | map(select(. != "")) | join("\n")) else $text end
-     | budget($budget)) as $orch
+  | ([$win[] | .e as $e | .human as $h | $e | render_main($aids; $h)] | join("\n") | budget($budget)) as $orch
   | {
       session_id: $sid,
-      window_start: (if $human == null then ([$all[] | .timestamp // empty] | first) else $human.timestamp end),
-      prompt: (if $prompt == null then null else $prompt | cap($pcap) end),
-      truncated: ($orch.truncated or ($prompt != null and ($prompt | length) > $pcap)),
-      tool_uses: ($win | tool_use_count),
-      last_message_added: $add_last,
+      window_start: ([$win[].e | .timestamp | strings] | first),
+      last_ts: ([$win[].e] | last_ts),
+      prompt_times: [$prompts[] | .timestamp | strings],
+      context_prompt: (if $ctx == null then null else $ctx | content_text | cap($pcap) end),
+      truncated: ($orch.truncated or any($prompts[]; (content_text | length) > $pcap)),
       orchestrator: $orch,
-      # Wizard answers in the whole transcript, not only the window. The newest 40.
-      answers: ([$all[] | select(.type == "user") | entry_answers($aids)] | .[-40:])
+      # Wizard answers in the window. The newest 40.
+      answers: ([$win[].e | select(.type == "user") | entry_answers($aids)] | .[-40:])
     };
 
 def sub:
   . as $all
   | ($metaraw | fromjson? // null) as $meta
   | [$all[] | select(.type == "user" or .type == "assistant")] as $msgs
-  | [$msgs[] | select($start == "" or ((.timestamp // "") >= $start))] as $win
+  | [$msgs[] | select(in_window)] as $win
   | ($msgs | tool_use_ids("AskUserQuestion")) as $aids
   | if ($win | length) == 0 then empty
     else
       ([$msgs[] | select(.type == "user" and content_kind == "string")] | first) as $task
-      | (if $task != null and $start != "" and (($task.timestamp // "") < $start)
+      | (if $task != null and ($task | in_window | not)
          then ["TASK: " + ($task | content_text | cap($tcap))] else [] end) as $head
       | ($head + [$win[] | render_sub($aids)] | join("\n") | budget($budget)) as $body
       | {
           id: $id,
           agent_type: ($meta.agentType? // null),
           description: ($meta.description? // null),
-          first_ts: ($win[0].timestamp // null)
+          first_ts: ($win[0].timestamp // null),
+          last_ts: ($win | last_ts)
         } + $body
     end;
 

@@ -19,7 +19,7 @@
     {
       "name": "my-agents-need-me",
       "source": "./my-agents-need-me",
-      "description": "Audits each session window with a cheap model and keeps a list of the items that need you: questions, decisions, failures, and outward actions.",
+      "description": "Keeps a list of the items in a session that need you: questions, decisions, failures, and outward actions. Run /manm to audit the work since the last audit with a cheap model and print the list.",
       "version": "0.1.0"
     }
   ]

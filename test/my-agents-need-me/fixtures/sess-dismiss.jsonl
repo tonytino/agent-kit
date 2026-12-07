@@ -1,2 +1,0 @@
-{"type":"user","sessionId":"sess-dismiss","isSidechain":false,"origin":{"kind":"human"},"timestamp":"2026-05-01T09:00:00.000Z","message":{"role":"user","content":"Dismiss 1 please"}}
-{"type":"assistant","sessionId":"sess-dismiss","isSidechain":false,"timestamp":"2026-05-01T09:00:02.000Z","message":{"role":"assistant","content":[{"type":"text","text":"DISMISS_REPLY Done."}]}}
