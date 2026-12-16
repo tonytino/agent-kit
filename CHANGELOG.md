@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ## [Unreleased]
 
+## [runnable-commands 0.1.0] - 2026-12-16
+
+### Added
+- `runnable-commands` plugin. `PostToolUse` and `PostToolUseFailure` hooks on `Bash` find a login or auth command that the user must run. They tell the agent to show it in its own fenced bash block.
+- Generic rule for `Run:`, `Try:`, and `please run` hints whose command has `login`, `auth`, `signin`, or `sign-in`.
+- Built-in rules for `gh`, `gcloud`, `npm`, `op`, `aws`, and `docker`.
+- User entries in `~/.claude/runnable-commands.json`. `RUNNABLE_COMMANDS_FILE` sets another path.
+- `RUNNABLE_COMMANDS=off` turns the hook off.
+- Tests in `test/run.sh`.
+
 ## [pr-visuals 0.2.0] - 2026-11-20
 
 ### Added
@@ -51,6 +61,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `block-self-bind-schedule` plugin. Denies `send_later` and self-bind `create_trigger`.
 
 [Unreleased]: https://github.com/tonytino/agent-kit/commits/main
+[runnable-commands 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.0
 [pr-visuals 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.2.0
 [pr-visuals 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.1.0
 [block-self-bind-schedule 0.2.0]: https://github.com/tonytino/agent-kit/compare/v0.1.0...v0.2.0

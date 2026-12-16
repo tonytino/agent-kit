@@ -9,6 +9,9 @@ Rules for agents and people who change this repository.
 block-self-bind-schedule/         Claude Code hook plugin.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, guard.sh, guard.jq, remind.sh
+runnable-commands/                Claude Code hook plugin.
+  .claude-plugin/plugin.json
+  hooks/                          hooks.json, nudge.sh, nudge.jq
 pr-visuals/                       Skill, CLI, and GitHub Action.
   .claude-plugin/plugin.json
   skills/pr-visuals/              Agent Skills skill: SKILL.md, references/
@@ -17,7 +20,7 @@ pr-visuals/                       Skill, CLI, and GitHub Action.
   test/                           node:test tests
   action.yml                      Composite GitHub Action
   examples/                       Consumer workflow and config
-test/                             Tests for block-self-bind-schedule
+test/                             Tests for the hook plugins
 .github/workflows/test.yml        CI
 ```
 
@@ -54,7 +57,7 @@ CI also runs `shellcheck` on shell scripts and validates every JSON file.
 
 ## Conventions
 
-- Hooks fail closed.
+- Hooks that deny tool calls fail closed. Advisory hooks that only add context fail open and silent.
 - Pin third-party GitHub Actions to a full commit SHA with a version comment.
 - Do not put untrusted event fields (labels, PR bodies, titles) into `run:` scripts. Pass them through `env`.
 - pr-visuals: plain ESM JavaScript with JSDoc. No runtime dependency other than `playwright`.

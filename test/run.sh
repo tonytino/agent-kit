@@ -1,5 +1,6 @@
 #!/bin/sh
-# Runs every case in test/cases.json through the PreToolUse hook and checks the decision.
+# Runs every case in test/cases.json through the block-self-bind-schedule PreToolUse hook and checks the decision.
+# Then runs the runnable-commands checks further down.
 # A case has: name, input (hook stdin), expect (deny, ask, or allow), and optional env.
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -43,6 +44,49 @@ for mode in deny ask off; do
     echo "ok   remind.sh mode $mode"
   else
     echo "FAIL remind.sh mode $mode"; fail=1
+  fi
+done
+
+# runnable-commands: each case in test/runnable-commands-cases.json has name, input, expect (a command or null), and optional env.
+# A command means the output names it in a fenced bash block, with the input event name. Null means no output.
+# The hook must exit 0 in every case.
+rc=runnable-commands/hooks/nudge.sh
+cases=test/runnable-commands-cases.json
+n=$(jq 'length' "$cases")
+i=0
+while [ "$i" -lt "$n" ]; do
+  name=$(jq -r ".[$i].name" "$cases")
+  vars=$(jq -r ".[$i].env // {} | to_entries | map(\"\(.key)=\(.value)\") | join(\" \")" "$cases")
+  # shellcheck disable=SC2086
+  out=$(jq -c ".[$i].input" "$cases" | env -i PATH="$PATH" $vars "$rc")
+  code=$?
+  if [ "$code" -ne 0 ]; then
+    echo "FAIL rc: $name: exit $code"; fail=1
+  elif jq -n -e --argjson c "$(jq -c ".[$i]" "$cases")" --arg out "$out" '
+      if $c.expect == null then $out == ""
+      else ($out | fromjson | .hookSpecificOutput) as $h
+        | $h.hookEventName == $c.input.hook_event_name
+          and ($h.additionalContext | contains("\n```bash\n" + $c.expect + "\n```\n"))
+      end' >/dev/null 2>&1; then
+    echo "ok   rc: $name"
+  else
+    echo "FAIL rc: $name: got $out"; fail=1
+  fi
+  i=$((i + 1))
+done
+
+# runnable-commands fails open: missing jq and malformed input print nothing and exit 0.
+hint='{"hook_event_name":"PostToolUseFailure","tool_name":"Bash","tool_input":{"command":"x"},"error":"Run: x auth login"}'
+if out=$(echo "$hint" | env -i PATH=/nonexistent "$rc" 2>&1) && [ -z "$out" ]; then
+  echo "ok   rc: missing jq is silent"
+else
+  echo "FAIL rc: missing jq"; fail=1
+fi
+for bad in 'not json' '' '[1,2]' '{"tool_name":"Bash","error":42}'; do
+  if out=$(printf '%s' "$bad" | env -i PATH="$PATH" "$rc" 2>&1) && [ -z "$out" ]; then
+    echo "ok   rc: malformed input '$bad'"
+  else
+    echo "FAIL rc: malformed input '$bad': $out"; fail=1
   fi
 done
 

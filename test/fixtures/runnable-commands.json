@@ -1,0 +1,7 @@
+{
+  "commands": [
+    {"match": "acme: session expired", "command": "acme login --browser", "when": "^acme\\b"},
+    {"match": "widget vault is locked", "command": "widget unlock"},
+    {"match": "([unclosed", "command": "never emitted"}
+  ]
+}
