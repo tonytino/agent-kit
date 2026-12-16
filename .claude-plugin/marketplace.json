@@ -15,6 +15,12 @@
       "source": "./pr-visuals",
       "description": "Put before/after Playwright screenshots and videos of a web app into a pull request description. Includes a label-driven CI gate.",
       "version": "0.2.0"
+    },
+    {
+      "name": "runnable-commands",
+      "source": "./runnable-commands",
+      "description": "When Bash output asks the user to run a login or auth command, tells the agent to show that command in its own fenced bash block. Never blocks.",
+      "version": "0.1.0"
     }
   ]
 }

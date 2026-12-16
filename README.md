@@ -6,6 +6,7 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 | --- | --- | --- |
 | [pr-visuals](#pr-visuals) | Skill, CLI, GitHub Action | Put before/after screenshots and videos of a web app into PR descriptions. Gate PRs with labels. |
 | [block-self-bind-schedule](#block-self-bind-schedule) | Claude Code hook plugin | Deny tool calls that schedule wakeups of the current session. |
+| [runnable-commands](#runnable-commands) | Claude Code hook plugin | Make the agent show a login command that you must run in its own fenced bash block. |
 
 ## Install
 
@@ -15,13 +16,14 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 /plugin marketplace add tonytino/agent-kit
 /plugin install pr-visuals@agent-kit
 /plugin install block-self-bind-schedule@agent-kit
+/plugin install runnable-commands@agent-kit
 ```
 
 ### Other agents
 
 [`pr-visuals/skills/pr-visuals`](pr-visuals/skills/pr-visuals) is an [Agent Skills](https://agentskills.io/specification) skill. Agents that read `SKILL.md` skills can use it. Copy or link the directory into the agent's skills directory.
 
-The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule` is a Claude Code hook. It works only in Claude Code.
+The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule` and `runnable-commands` are Claude Code hooks. They work only in Claude Code.
 
 ## pr-visuals
 
@@ -85,6 +87,64 @@ Set `BLOCK_SELF_BIND_SCHEDULE` in the environment that launches Claude Code, the
 | `ask` | Prompt you to approve each call. Sessions that cannot prompt deny. |
 | `off` | Allow everything. |
 
+## runnable-commands
+
+Requires `jq` on the machine that runs the session.
+
+**Problem.** A command fails because you must log in first. The output says, for example, `Run: gh auth login`. The agent then tells you "run `gh auth login`" inside a sentence. Some apps show a Run button only on a fenced code block that holds one shell command.
+
+**What it does.** `PostToolUse` and `PostToolUseFailure` hooks read the output of each `Bash` call. If the output asks you to run a login command, the hook adds context for the agent. It tells the agent not to run the command, to show it in its own fenced `bash` block with no `$` prompt, and to say what to do after.
+
+The hook never blocks or denies a call. It fails open: if `jq` is missing, the input is malformed, or the user file is invalid, it prints nothing.
+
+The hook finds a command in this order. The first match wins.
+
+1. User entries. See [Add your own commands](#add-your-own-commands).
+2. Generic hint. A line such as `Run: <cmd>`, `Try: <cmd>`, `please run <cmd>`, or ``run `<cmd>` ``, with or without backticks or quotes. The command must have a `login`, `auth`, `signin`, or `sign-in` word.
+3. Built-in rules. The `Bash` command must call the CLI, and the output must signal missing auth.
+
+| CLI | Output signal | Command |
+| --- | --- | --- |
+| `gh` | `not logged into any GitHub hosts` | `gh auth login` |
+| `gcloud` | `do not currently have an active account selected`, `Reauthentication failed` | `gcloud auth login` |
+| `npm` | `ENEEDAUTH` | `npm login` |
+| `op` | `not currently signed in` | `op signin` |
+| `aws` | `SSO session associated with this profile has expired`, `Token has expired and refresh failed` | `aws sso login` |
+| `aws` | `Unable to locate credentials` | `aws configure` |
+| `docker` | `unauthorized: authentication required`, `no basic auth credentials` | `docker login` |
+
+The hook drops a command that is not one plain line, that is only a help command, or that has an argument that looks like a secret, such as `--token=...` or a long opaque string. It sends only the command to the agent, never the rest of the output.
+
+### Add your own commands
+
+Put entries for your own CLIs in `~/.claude/runnable-commands.json`. Set `RUNNABLE_COMMANDS_FILE` to use another path.
+
+```json
+{
+  "commands": [
+    {
+      "match": "acme: session expired",
+      "command": "acme login --browser",
+      "when": "^acme\\b"
+    }
+  ]
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `match` | Yes | Regular expression. Matches the `Bash` output. Case-insensitive. |
+| `command` | Yes | The command to show. One line. |
+| `when` | No | Regular expression. Matches the `Bash` command. Case-insensitive. Without it, the entry applies to every command. |
+
+The hook skips an entry with an invalid regular expression.
+
+### Turn it off
+
+Set `RUNNABLE_COMMANDS=off` in the environment that launches Claude Code, then restart it.
+
+**Limits.** Detection is a heuristic. It can miss a command, or find one in unrelated text.
+
 ## Develop
 
 ```
@@ -92,7 +152,7 @@ test/run.sh
 cd pr-visuals && npm ci && npm test
 ```
 
-`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json`. `npm test` runs the pr-visuals unit tests and one browser test. CI runs both, `shellcheck`, and JSON validation.
+`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json` and the `runnable-commands` cases in `test/runnable-commands-cases.json`. `npm test` runs the pr-visuals unit tests and one browser test. CI runs both, `shellcheck`, and JSON validation.
 
 Contributor and agent rules: [AGENTS.md](AGENTS.md).
 

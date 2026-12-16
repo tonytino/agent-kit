@@ -16,7 +16,7 @@ jobs:
       - name: Validate JSON
         run: find . -name '*.json' -not -path './.git/*' -not -path '*/node_modules/*' -print0 | xargs -0 -n1 jq -e . >/dev/null
       - name: Lint shell
-        run: shellcheck block-self-bind-schedule/hooks/*.sh test/*.sh
+        run: shellcheck block-self-bind-schedule/hooks/*.sh runnable-commands/hooks/*.sh test/*.sh
       - name: Run tests
         run: test/run.sh
 
