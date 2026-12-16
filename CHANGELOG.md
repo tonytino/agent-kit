@@ -4,6 +4,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ## [Unreleased]
 
+## [runnable-commands 0.1.1] - 2026-12-16
+
+### Fixed
+- The generic rule matched prose. For example, "has to run something himself (acme login, any auth command)" gave the command `something himself (acme login`.
+- An unquoted command needs an instruction form: a colon after the verb (`Run: cmd`), `please` or `by` before it (`please run cmd`, `by running cmd`), or the verb at the start of a sentence or clause. A quoted command can follow any `run`, `try`, or `execute`.
+- In an unquoted command, the login keyword must be the second or third word.
+- The hook drops a command that starts with a common English word, such as `something`, `it`, or `any`, or that has parentheses, brackets, braces, commas, `!`, `*`, `?`, `#`, or unbalanced quotes.
+- The generic rule skips output of a `Bash` call that only shows or searches files, such as `cat`, `grep`, `rg`, `sed`, `jq`, or `git show`. Built-in rules and user entries still apply.
+
 ## [runnable-commands 0.1.0] - 2026-12-16
 
 ### Added
@@ -61,6 +70,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `block-self-bind-schedule` plugin. Denies `send_later` and self-bind `create_trigger`.
 
 [Unreleased]: https://github.com/tonytino/agent-kit/commits/main
+[runnable-commands 0.1.1]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.1
 [runnable-commands 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.0
 [pr-visuals 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.2.0
 [pr-visuals 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.1.0
