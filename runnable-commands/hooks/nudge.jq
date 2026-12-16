@@ -7,8 +7,8 @@ def is_kw: test("^(?:[a-z0-9-]+:)?(?:login|auth|signin|sign-in)$"; "i");
 
 def tokens: [splits("\\s+") | select(. != "")];
 
-# Words that start a sentence, not a command. Stops "failed to run the login flow" from matching.
-def stopword: test("^(?:the|a|an|your|this|that|it|to|again|into|in|out|with|for|and|or|if|then|now)$"; "i");
+# Words that start a sentence, not a command. Stops "failed to run the login flow" and "run something himself" from matching.
+def stopword: test("^(?:the|a|an|any|some|all|each|every|your|my|our|his|her|their|its|this|that|these|those|it|them|him|me|us|you|we|they|something|anything|everything|nothing|one|to|again|into|in|out|with|for|and|or|if|then|now|once|first)$"; "i");
 
 def output_text:
   [ .error,
@@ -19,7 +19,9 @@ def output_text:
 def safe_command:
   type == "string"
   and length > 0 and length <= 200
-  and (test("[`$;|&<>\\\\\\n\\r]") | not)
+  and (test("[`$;|&<>()\\[\\]{},!*?#\\\\\\n\\r]") | not)
+  and (gsub("[^\"]"; "") | length % 2 == 0)
+  and (gsub("[^']"; "") | length % 2 == 0)
   and test("^[A-Za-z0-9][A-Za-z0-9._/-]*(?:\\s|$)")
   and (tokens | length >= 2)
   and ((tokens[0] | stopword or is_kw) | not)
@@ -29,10 +31,11 @@ def safe_command:
 def strip_punct: sub("[.,;:!?)]+$"; "");
 
 # Unquoted hint: keep tokens up to the first login keyword, then any more keywords, flags, and flag values.
+# The first login keyword must be the second or third token, as in "gh auth login" or "aws sso login".
 def take_unquoted:
   tokens as $t
   | ([range(0; $t | length) | select($t[.] | strip_punct | is_kw)] | first) as $k
-  | if $k == null then null
+  | if $k == null or $k > 2 then null
     else
       reduce $t[$k + 1:][] as $raw (
         {out: ($t[0:$k + 1] | map(strip_punct)), stop: ($t[$k] | test("[.,;:!?)]$")), prev: false};
@@ -49,17 +52,37 @@ def take_unquoted:
       | .out | join(" ")
     end;
 
-# Generic rule: "Run: cmd", "Try: cmd", "please run `cmd`", "run 'cmd'" where cmd has a login keyword.
+# Generic rule: a hint such as "Run: cmd", "please run `cmd`", or "by running cmd", where cmd has a login keyword.
+# A quoted cmd can follow any run, try, or execute. An unquoted cmd needs an instruction form:
+# a colon after the verb, "please" or "by" before it, or the verb at the start of a sentence or clause.
+# "Running" alone counts only with "by" or a colon. Stops prose such as "has to run something himself" from matching.
 def generic:
-  gsub("(?<v>\\b(?:run|try)):[ \\t]*\\n[ \\t\\n]*"; "\(.v): "; "i")
+  gsub("(?<v>\\b(?:run|try|running)):[ \\t]*\\n[ \\t\\n]*"; "\(.v): "; "i")
   | split("\n")[]
-  | capture("(?:^|[^a-z])(?:please\\s+)?(?:run|try(?:\\s+running)?|execute)(?:\\s*:\\s*|\\s+)(?:\\$\\s+)?(?:`(?<bq>[^`]+)`|'(?<sq>[^']+)'|\"(?<dq>[^\"]+)\"|(?<raw>[a-z0-9].*))"; "gi")
+  | capture("(?:(?<sol>^)\\s*|(?<pre>[.!?:;,]\\s+|[^a-z]))(?<lead>(?:please|by)\\s+)?(?<verb>run(?:ning)?|try(?:\\s+running)?|execute)(?<sep>\\s*:\\s*|\\s+)(?:\\$\\s+)?(?:`(?<bq>[^`]+)`|'(?<sq>[^']+)'|\"(?<dq>[^\"]+)\"|(?<raw>[a-z0-9].*))"; "gi")
+  | ((.sep | contains(":")) or .lead != null) as $instr
+  | select($instr or (.verb | test("^running$"; "i") | not))
   | if (.bq // .sq // .dq) != null
     then (.bq // .sq // .dq) | sub("^\\s*\\$\\s+"; "") | sub("^\\s+"; "") | sub("\\s+$"; "")
       | select(tokens | any(is_kw))
-    else .raw | take_unquoted
+    elif $instr or .sol != null or (.pre | test("^[.!?:;,]\\s+$"))
+    then .raw | take_unquoted
+    else empty
     end
   | select(safe_command);
+
+# True when every command in the Bash line only shows or searches files, for example cat, grep, rg, sed, or git show.
+# Their output is file text, such as docs or source, not a message from a CLI. The generic rule skips it.
+def viewer_only:
+  [ splits("&&|\\|\\||[;|\\n]")
+    | tokens
+    | map(select(test("^[A-Za-z_][A-Za-z0-9_]*=") | not))
+    | select(length > 0) ] as $segs
+  | ($segs | length > 0)
+    and ($segs | all(
+      (.[0] | sub("^.*/"; "")) as $c
+      | ($c | test("^(?:cat|bat|batcat|head|tail|less|more|nl|sed|awk|grep|egrep|fgrep|rg|ag|ack|find|fd|ls|tree|wc|jq|yq|sort|uniq|cut|tr|column|diff|echo|printf|cd)$"))
+        or ($c == "git" and ((.[1] // "") | test("^(?:show|diff|log|grep|blame|cat-file)$")))));
 
 # Built-in rules for public CLIs. Each needs the Bash command to call the CLI and the output to signal missing auth.
 def builtins: [
@@ -93,7 +116,7 @@ select(.tool_name == "Bash")
       | select(((.when // null) | type) != "string" or (. as $e | $bash | try test($e.when; "i") catch false))
       | select(. as $e | $text | try test($e.match; "i") catch false)
       | .command ]
-    + [ $text | generic ]
+    + (if $bash | viewer_only then [] else [ $text | generic ] end)
     + [ builtins[] | select(. as $b | ($bash | calls($b.cli)) and ($text | test($b.match; "i"))) | .command ]
   )
 | first

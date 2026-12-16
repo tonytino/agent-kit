@@ -100,7 +100,10 @@ The hook never blocks or denies a call. It fails open: if `jq` is missing, the i
 The hook finds a command in this order. The first match wins.
 
 1. User entries. See [Add your own commands](#add-your-own-commands).
-2. Generic hint. A line such as `Run: <cmd>`, `Try: <cmd>`, `please run <cmd>`, or ``run `<cmd>` ``, with or without backticks or quotes. The command must have a `login`, `auth`, `signin`, or `sign-in` word.
+2. Generic hint. A line such as `Run: <cmd>`, `Try: <cmd>`, `please run <cmd>`, `by running <cmd>`, or ``run `<cmd>` ``. The command must have a `login`, `auth`, `signin`, or `sign-in` word.
+   - A command in backticks or quotes can follow any `run`, `try`, or `execute`.
+   - A command without backticks or quotes needs an instruction form: a colon after the verb, `please` or `by` before it, or the verb at the start of a sentence or clause. The login word must be the second or third word. This rule skips prose such as "has to run something himself".
+   - The rule skips the output of a `Bash` call that only shows or searches files, such as `cat`, `grep`, `rg`, `sed`, `jq`, or `git show`. That output is file text, not a message from a CLI.
 3. Built-in rules. The `Bash` command must call the CLI, and the output must signal missing auth.
 
 | CLI | Output signal | Command |
@@ -113,7 +116,7 @@ The hook finds a command in this order. The first match wins.
 | `aws` | `Unable to locate credentials` | `aws configure` |
 | `docker` | `unauthorized: authentication required`, `no basic auth credentials` | `docker login` |
 
-The hook drops a command that is not one plain line, that is only a help command, or that has an argument that looks like a secret, such as `--token=...` or a long opaque string. It sends only the command to the agent, never the rest of the output.
+The hook drops a command that is not one plain line, that starts with a common English word, that has parentheses, commas, or unbalanced quotes, that is only a help command, or that has an argument that looks like a secret, such as `--token=...` or a long opaque string. It sends only the command to the agent, never the rest of the output.
 
 ### Add your own commands
 
