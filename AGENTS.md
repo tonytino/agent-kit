@@ -9,6 +9,10 @@ Rules for agents and people who change this repository.
 block-self-bind-schedule/         Claude Code hook plugin.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, guard.sh, guard.jq, remind.sh
+nested-worktrees/                 Claude Code hook plugin.
+  .claude-plugin/plugin.json
+  hooks/                          hooks.json, guard.sh, remind.sh
+  MAINTAINING.md                  Decisions, feedback loop, change log
 runnable-commands/                Claude Code hook plugin with feedback skills.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, nudge.sh, nudge.jq
@@ -23,7 +27,7 @@ pr-visuals/                       Skill, CLI, and GitHub Action.
   test/                           node:test tests
   action.yml                      Composite GitHub Action
   examples/                       Consumer workflow and config
-test/                             Tests for the hook plugins
+test/                             Tests for the hook plugins: run.sh, nested-worktrees.sh
 .github/workflows/test.yml        CI
 ```
 
@@ -33,6 +37,7 @@ Run these before you commit:
 
 ```
 test/run.sh
+test/nested-worktrees.sh
 cd pr-visuals && npm ci && npm test
 ```
 

@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ## [Unreleased]
 
+## [nested-worktrees 0.1.0] - 2026-12-16
+
+### Added
+- `nested-worktrees` plugin. Every git worktree lives at `<main-repo-root>/.worktrees/<name>`, in every repository.
+- `PreToolUse` hook on `Bash` denies `git worktree add` and `git worktree move` with any other target. The reason names the corrected path. It reads compound commands, git global options such as `-C`, `bash -c` strings, heredocs, a literal `cd`, and wrappers such as `sudo` and `timeout`.
+- The hook fails closed. It denies a worktree add or move when it cannot determine the target or the repository, for example with a shell variable in the path, an earlier `cd`, a bare repository, or a missing `jq`.
+- `PreToolUse` hook on `EnterWorktree` always denies. The reason points to `git worktree add .worktrees/<name>`.
+- `SessionStart` reminder adds the convention to the model context.
+- Deny log in `~/.claude/nested-worktrees/log.jsonl`. `NESTED_WORKTREES_HOME` sets another directory.
+- `nested-worktrees/MAINTAINING.md` with decisions and the feedback loop.
+- Tests in `test/nested-worktrees.sh`.
+
 ## [runnable-commands 0.2.0] - 2026-12-16
 
 ### Added
@@ -84,6 +96,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `block-self-bind-schedule` plugin. Denies `send_later` and self-bind `create_trigger`.
 
 [Unreleased]: https://github.com/tonytino/agent-kit/commits/main
+[nested-worktrees 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/nested-worktrees-v0.1.0
 [runnable-commands 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.2.0
 [runnable-commands 0.1.1]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.1
 [runnable-commands 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.0
