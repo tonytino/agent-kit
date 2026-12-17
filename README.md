@@ -6,6 +6,7 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 | --- | --- | --- |
 | [pr-visuals](#pr-visuals) | Skill, CLI, GitHub Action | Put before/after screenshots and videos of a web app into PR descriptions. Gate PRs with labels. |
 | [block-self-bind-schedule](#block-self-bind-schedule) | Claude Code hook plugin | Deny tool calls that schedule wakeups of the current session. |
+| [nested-worktrees](#nested-worktrees) | Claude Code hook plugin | Keep every git worktree at `<repo>/.worktrees/<name>`. |
 | [runnable-commands](#runnable-commands) | Claude Code hook plugin | Make the agent show a login command that you must run in its own fenced bash block. |
 
 ## Install
@@ -16,6 +17,7 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 /plugin marketplace add tonytino/agent-kit
 /plugin install pr-visuals@agent-kit
 /plugin install block-self-bind-schedule@agent-kit
+/plugin install nested-worktrees@agent-kit
 /plugin install runnable-commands@agent-kit
 ```
 
@@ -23,7 +25,7 @@ Tools for building with coding agents: skills, plugins, hooks, CI actions.
 
 [`pr-visuals/skills/pr-visuals`](pr-visuals/skills/pr-visuals) is an [Agent Skills](https://agentskills.io/specification) skill. Agents that read `SKILL.md` skills can use it. Copy or link the directory into the agent's skills directory.
 
-The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule` and `runnable-commands` are Claude Code hooks. They work only in Claude Code.
+The Claude plugin wrapper is for Claude Code. `block-self-bind-schedule`, `nested-worktrees`, and `runnable-commands` are Claude Code hooks. They work only in Claude Code.
 
 ## pr-visuals
 
@@ -86,6 +88,36 @@ Set `BLOCK_SELF_BIND_SCHEDULE` in the environment that launches Claude Code, the
 | unset or `deny` | Deny the calls above. Default. |
 | `ask` | Prompt you to approve each call. Sessions that cannot prompt deny. |
 | `off` | Allow everything. |
+
+## nested-worktrees
+
+Requires `git` 2.31 or later and `jq` on the machine that runs the session.
+
+**Problem.** Agents create worktrees as sibling directories such as `~/src/<repo>-<suffix>`. They look like separate repositories.
+
+**What it does.** Every worktree lives inside its repository at `<main-repo-root>/.worktrees/<name>`. This applies to every repository. There is no override and no mode.
+
+A `PreToolUse` hook on `Bash` and `EnterWorktree` denies:
+
+| Call | Denied when |
+| --- | --- |
+| `git worktree add <path>` | `<path>` is not inside `<main-repo-root>/.worktrees/`. |
+| `git worktree move <worktree> <new-path>` | `<new-path>` is not inside `<main-repo-root>/.worktrees/`. |
+| `EnterWorktree` | Always. It creates worktrees in `.claude/worktrees/`. |
+
+The deny reason names the corrected path, for example `<main-repo-root>/.worktrees/<basename>`.
+
+The hook finds `git worktree` in compound commands (`&&`, `||`, `;`, `|`, newlines), after git global options such as `-C <dir>`, and in `bash -c` strings. It tracks a literal `cd` and `pushd`, skips heredoc bodies (unless the heredoc feeds a shell), and sees through wrappers such as `sudo`, `env`, `timeout`, and `nice`. It resolves relative paths against the hook working directory, a literal `cd`, and each `-C`. It finds the main repository root from a linked worktree too. Other worktree subcommands, such as `list` and `remove`, pass.
+
+The hook fails closed. It denies a worktree add or move when it cannot determine the target or the repository. Examples: a shell variable or `$(...)` in the path or in `-C`, a `cd` with a dynamic target, `cd -`, or a missing directory earlier in the command line, `--git-dir`, `GIT_DIR`, a bare repository, a directory that is not a git repository, or a missing `jq`. The reason asks for a plain form: `git -C <absolute repo path> worktree add <absolute repo path>/.worktrees/<name>`. The hook never denies a command that has no worktree add or move.
+
+A `SessionStart` hook adds the convention to the model context.
+
+Add `.worktrees/` to the repository `.gitignore` or to your global ignore file.
+
+**Log.** Each deny appends one JSON line to `~/.claude/nested-worktrees/log.jsonl`: `ts`, `tool`, `cwd`, `command` (at most 500 characters), `reason`, `target`, and `root`. `NESTED_WORKTREES_HOME` sets another directory. The log keeps the last 500 lines when it passes 1000. A log failure never changes the decision.
+
+How to maintain the hook: [nested-worktrees/MAINTAINING.md](nested-worktrees/MAINTAINING.md).
 
 ## runnable-commands
 
@@ -188,10 +220,11 @@ How to maintain the hook: [runnable-commands/MAINTAINING.md](runnable-commands/M
 
 ```
 test/run.sh
+test/nested-worktrees.sh
 cd pr-visuals && npm ci && npm test
 ```
 
-`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json` and the `runnable-commands` cases in `test/runnable-commands-cases.json`. `npm test` runs the pr-visuals unit tests and one browser test. CI runs both, `shellcheck`, and JSON validation.
+`test/run.sh` runs the `block-self-bind-schedule` cases in `test/cases.json` and the `runnable-commands` cases in `test/runnable-commands-cases.json`. `test/nested-worktrees.sh` runs the `nested-worktrees` cases in `test/nested-worktrees-cases.json` against real temporary git repositories. `npm test` runs the pr-visuals unit tests and one browser test. CI runs both, `shellcheck`, and JSON validation.
 
 Contributor and agent rules: [AGENTS.md](AGENTS.md).
 

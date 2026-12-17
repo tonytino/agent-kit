@@ -1,0 +1,11 @@
+{
+  "name": "nested-worktrees",
+  "description": "Denies git worktrees outside <repo>/.worktrees/<name>, in every repository. Also denies the EnterWorktree tool.",
+  "version": "0.1.0",
+  "author": {
+    "name": "tonytino"
+  },
+  "repository": "https://github.com/tonytino/agent-kit",
+  "license": "MIT",
+  "keywords": ["hooks", "git", "worktree"]
+}
