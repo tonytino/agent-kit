@@ -1,7 +1,7 @@
 {
   "name": "runnable-commands",
   "description": "When Bash output asks the user to run a login or auth command, tells the agent to show that command in its own fenced bash block. Never blocks.",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "author": {
     "name": "tonytino"
   },

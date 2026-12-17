@@ -9,9 +9,12 @@ Rules for agents and people who change this repository.
 block-self-bind-schedule/         Claude Code hook plugin.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, guard.sh, guard.jq, remind.sh
-runnable-commands/                Claude Code hook plugin.
+runnable-commands/                Claude Code hook plugin with feedback skills.
   .claude-plugin/plugin.json
   hooks/                          hooks.json, nudge.sh, nudge.jq
+  lib/feedback.sh                 Helper for the review and miss skills
+  skills/                         runnable-commands-review, runnable-commands-miss
+  MAINTAINING.md                  Feedback loop, decisions, change log
 pr-visuals/                       Skill, CLI, and GitHub Action.
   .claude-plugin/plugin.json
   skills/pr-visuals/              Agent Skills skill: SKILL.md, references/
