@@ -146,6 +146,42 @@ The hook skips an entry with an invalid regular expression.
 
 Set `RUNNABLE_COMMANDS=off` in the environment that launches Claude Code, then restart it.
 
+### Tune it
+
+The hook logs each nudge, so you can check it and fix it over time.
+
+Each nudge appends one JSON line to `~/.claude/runnable-commands/log.jsonl`:
+
+```json
+{"ts":"2026-12-16T18:04:11Z","id":"5b8a96c3","session_id":"...","event":"PostToolUseFailure","rule":"builtin:gh","command":"gh auth login","trigger":"gh pr list"}
+```
+
+| Field | Description |
+| --- | --- |
+| `ts` | UTC time of the nudge. |
+| `id` | Short ID of the nudge. |
+| `session_id` | Claude Code session ID, or `null`. |
+| `event` | `PostToolUse` or `PostToolUseFailure`. |
+| `rule` | The rule that matched: `user`, `generic`, or `builtin:<cli>`. |
+| `command` | The command the hook told the agent to show. |
+| `trigger` | The `Bash` command that gave the output. One line, at most 200 characters. |
+
+Commands (the `/` menu can also show them as `/runnable-commands:<name>`):
+
+- `/runnable-commands-review` asks about each nudge since the last review: right, wrong, wrong command, or skip. It records the verdicts, lists open misses, and proposes the smallest fix. It changes nothing before you approve.
+- `/runnable-commands-miss` records a command that the hook missed. It offers to add an entry to `~/.claude/runnable-commands.json`. The agent can also start it when you say "that should have been a runnable block".
+
+Settings:
+
+| Variable | Effect |
+| --- | --- |
+| `RUNNABLE_COMMANDS_LOG=off` | Turn off the log. The hook still nudges. |
+| `RUNNABLE_COMMANDS_HOME` | Directory for `log.jsonl`, `feedback.jsonl`, `misses.jsonl`, and `cursor.json`. Default `~/.claude/runnable-commands`. |
+
+**Privacy.** The files stay on your machine. The log never holds the output of a command. If the `Bash` command looks like it holds a secret, such as `--token=`, `Authorization:`, or a long opaque string, the log keeps only its first word. The directory and files are readable only by you. The log keeps the last 500 lines when it passes 1000.
+
+How to maintain the hook: [runnable-commands/MAINTAINING.md](runnable-commands/MAINTAINING.md).
+
 **Limits.** Detection is a heuristic. It can miss a command, or find one in unrelated text.
 
 ## Develop

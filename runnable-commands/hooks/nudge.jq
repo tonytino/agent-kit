@@ -1,6 +1,8 @@
 # Bash output policy. Input: PostToolUse or PostToolUseFailure hook JSON on stdin.
 # $extras: user entries {match, command, when?}. Output: hookSpecificOutput with additionalContext, or nothing.
 # Precedence: user entries, then the generic hint rule, then built-in CLI rules.
+# With --argjson meta true, the output is {output, event, rule, command, trigger, session_id} for the nudge log.
+# output is the hook JSON. rule is "user", "generic", or "builtin:<cli>". trigger is the Bash command, made safe to store.
 
 # A token that names a login step, for example "login", "auth", "sign-in", or "auth:login".
 def is_kw: test("^(?:[a-z0-9-]+:)?(?:login|auth|signin|sign-in)$"; "i");
@@ -97,13 +99,24 @@ def builtins: [
 
 def calls($cli): test("(?:^|[\\s;&|(/])" + $cli + "(?:\\s|$)");
 
+# The Bash command for the nudge log: one line, at most 200 characters.
+# If it looks like it holds a secret, keep only its first word.
+def safe_trigger:
+  gsub("\\s+"; " ") | sub("^\\s+"; "") | sub("\\s+$"; "") as $t
+  | if ($t | test("(?:token|password|passwd|secret|api[-_]?key)[a-z_-]*\\s*[=:]|authorization|bearer\\s|--(?:token|password|passwd|secret|api[-_]?key)\\b|\\s-p\\S|://[^/\\s:@]+:[^/\\s@]+@|\\b(?:gh[pousr]_|github_pat_|xox[abpr]-|sk-|AKIA)[-_A-Za-z0-9]{8,}"; "i")
+        or ($t | tokens | any(test("^[A-Za-z0-9+/=_.-]{32,}$"))))
+    then $t | tokens | (.[0] // "")
+    else $t | if length > 200 then .[0:200] else . end
+    end;
+
 def message($cmd):
   "runnable-commands: the output above asks the user to run `\($cmd)` themselves. Do not run it yourself. "
   + "Show it to the user in its own fenced bash code block that holds only this one line, with no `$` prompt:\n\n"
   + "```bash\n\($cmd)\n```\n\n"
   + "Do not only mention it inline. After the block, say what to do next, for example: tell me when it is done and I will retry.";
 
-select(.tool_name == "Bash")
+. as $in
+| select(.tool_name == "Bash")
 | (if .hook_event_name == "PostToolUseFailure" then "PostToolUseFailure" else "PostToolUse" end) as $event
 | (.tool_input.command // "" | if type == "string" then . else "" end) as $bash
 | output_text as $text
@@ -115,10 +128,14 @@ select(.tool_name == "Bash")
       | select(.command | length > 0 and length <= 200 and (test("[\\n\\r]") | not))
       | select(((.when // null) | type) != "string" or (. as $e | $bash | try test($e.when; "i") catch false))
       | select(. as $e | $text | try test($e.match; "i") catch false)
-      | .command ]
-    + (if $bash | viewer_only then [] else [ $text | generic ] end)
-    + [ builtins[] | select(. as $b | ($bash | calls($b.cli)) and ($text | test($b.match; "i"))) | .command ]
+      | {rule: "user", command} ]
+    + (if $bash | viewer_only then [] else [ $text | generic | {rule: "generic", command: .} ] end)
+    + [ builtins[] | select(. as $b | ($bash | calls($b.cli)) and ($text | test($b.match; "i"))) | {rule: "builtin:\(.cli)", command} ]
   )
 | first
 | select(. != null)
-| {hookSpecificOutput: {hookEventName: $event, additionalContext: message(.)}}
+| {hookSpecificOutput: {hookEventName: $event, additionalContext: message(.command)}} as $out
+| if ($ARGS.named.meta // false) == true
+  then {output: $out, event: $event, rule, command, trigger: ($bash | safe_trigger), session_id: ($in.session_id | if type == "string" then . else null end)}
+  else $out
+  end

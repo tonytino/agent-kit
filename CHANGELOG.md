@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 
 ## [Unreleased]
 
+## [runnable-commands 0.2.0] - 2026-12-16
+
+### Added
+- Nudge log. Each nudge appends one JSON line to `~/.claude/runnable-commands/log.jsonl`: `ts`, `id`, `session_id`, `event`, `rule`, `command`, and `trigger`. `rule` is `user`, `generic`, or `builtin:<cli>`. `trigger` is the Bash command on one line, cut to 200 characters. If it looks like it holds a secret, the log keeps only its first word. The log never holds the output.
+- The log keeps the last 500 lines when it passes 1000 lines. The directory and files are user-only.
+- `RUNNABLE_COMMANDS_LOG=off` turns the log off. `RUNNABLE_COMMANDS_HOME` sets another directory.
+- `/runnable-commands-review` skill. Asks if each nudge since the last review was right, records verdicts in `feedback.jsonl`, lists open misses, and proposes the smallest fix for each pattern.
+- `/runnable-commands-miss` skill. Records a missed command in `misses.jsonl` and offers to add a user entry.
+- `runnable-commands/lib/feedback.sh` helper for the skills.
+- `runnable-commands/MAINTAINING.md` with the feedback loop and decisions.
+
+### Changed
+- Logging does not change the hook output. If the log cannot be written, the hook still nudges and exits 0.
+
 ## [runnable-commands 0.1.1] - 2026-12-16
 
 ### Fixed
@@ -70,6 +84,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Each tool has 
 - `block-self-bind-schedule` plugin. Denies `send_later` and self-bind `create_trigger`.
 
 [Unreleased]: https://github.com/tonytino/agent-kit/commits/main
+[runnable-commands 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.2.0
 [runnable-commands 0.1.1]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.1
 [runnable-commands 0.1.0]: https://github.com/tonytino/agent-kit/releases/tag/runnable-commands-v0.1.0
 [pr-visuals 0.2.0]: https://github.com/tonytino/agent-kit/releases/tag/pr-visuals-v0.2.0
